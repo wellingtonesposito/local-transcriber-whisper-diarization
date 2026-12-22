@@ -17,6 +17,14 @@ class Word:
     start: float
     end: float
     p: float | None = None
+    id: int | None = None  # set in the revised copy only; codes attach to words through it
+
+
+def _without_unset_ids(words: list[dict]) -> None:
+    """Keep files of words that were never numbered exactly as earlier versions of the app wrote them."""
+    for w in words:
+        if w.get("id") is None:
+            w.pop("id", None)
 
 
 @dataclass
@@ -47,7 +55,9 @@ class AsrResult:
     words: list[Word]
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        d = asdict(self)
+        _without_unset_ids(d["words"])
+        return d
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "AsrResult":
@@ -66,7 +76,10 @@ class Transcript:
     schema_version: int = SCHEMA_VERSION
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        d = asdict(self)
+        for s in d["segments"]:
+            _without_unset_ids(s["words"])
+        return d
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "Transcript":

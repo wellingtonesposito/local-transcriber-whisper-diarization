@@ -46,7 +46,11 @@ def load_revision(m: dict) -> Revision | None:
     """The working copy, created on first use (carrying over corrections made by earlier versions)."""
     f = folder(m) / REVISION
     if f.exists():
-        return Revision.from_dict(json.loads(f.read_text(encoding="utf-8")))
+        data = json.loads(f.read_text(encoding="utf-8"))
+        rev = Revision.from_dict(data)
+        if "next_word_id" not in data:  # written before words had ids: keep the ones just given
+            _write(f, _dump(rev))
+        return rev
     original = load_original(m)
     if original is None:
         return None

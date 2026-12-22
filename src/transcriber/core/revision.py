@@ -6,6 +6,9 @@ to another speaker, add an excerpt, replace a term everywhere.
 
 Invariant: every excerpt has exactly one timed word per whitespace-separated token of its text. All
 operations keep it, so word highlighting and splitting at any word stay accurate after edits.
+
+Every word also has an id that it keeps for life (a corrected word keeps the id of the one it replaced),
+so that codes can follow the words they were put on.
 """
 from __future__ import annotations
 
@@ -48,6 +51,7 @@ class Revision:
     excerpts: list[Excerpt] = field(default_factory=list)   # in time order
     next_id: int = 0
     version: int = REVISION_VERSION
+    next_word_id: int = 0
 
     # ---- storage -------------------------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
@@ -56,7 +60,18 @@ class Revision:
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "Revision":
         excerpts = [Excerpt(**{**x, "words": [Word(**w) for w in x.get("words", [])]}) for x in d["excerpts"]]
-        return cls(dict(d.get("speakers", {})), excerpts, d.get("next_id", 0), d.get("version", REVISION_VERSION))
+        rev = cls(dict(d.get("speakers", {})), excerpts, d.get("next_id", 0), d.get("version", REVISION_VERSION),
+                  d.get("next_word_id", 0))
+        rev.number_words()  # copies made before words had ids
+        return rev
+
+    def number_words(self) -> bool:
+        """Give every word that has no id a new one. True if any were given."""
+        unnumbered = [w for x in self.excerpts for w in x.words if w.id is None]
+        for w in unnumbered:
+            w.id = self.next_word_id
+            self.next_word_id += 1
+        return bool(unnumbered)
 
     @classmethod
     def from_transcript(cls, t: Transcript, edits: Edits | None = None) -> "Revision":
@@ -75,6 +90,7 @@ class Revision:
         for spk, name in edits.speakers.items():
             rev.speakers[spk] = name
         rev.next_id = max((x.id for x in rev.excerpts), default=-1) + 1
+        rev.number_words()
         return rev
 
     def to_transcript(self, original: Transcript) -> Transcript:
@@ -174,6 +190,7 @@ class Revision:
         x = self.get(excerpt_id)
         if text != x.text:
             _rewrite(x, text)
+            self.number_words()
 
     def set_deleted(self, excerpt_id: int, deleted: bool) -> None:
         self.get(excerpt_id).deleted = bool(deleted)
@@ -200,6 +217,7 @@ class Revision:
         x = Excerpt(self.next_id, round(start, 2), round(end, 2), speaker, text, align_words([], text, start, end), added=True)
         self.next_id += 1
         self.excerpts.insert(at, x)
+        self.number_words()
         return x
 
     # ---- find and replace ------------------------------------------------------------------
@@ -228,6 +246,7 @@ class Revision:
                 _rewrite(x, text)
             else:
                 x.deleted = True
+        self.number_words()
         return done
 
 
@@ -263,7 +282,10 @@ def _spread(toks: list[str], start: float, end: float) -> list[Word]:
 
 
 def align_words(old: list[Word], text: str, start: float, end: float) -> list[Word]:
-    """Word timings for `text`, keeping the exact times of words that did not change."""
+    """Word timings for `text`, keeping the exact times of words that did not change.
+
+    Ids carry over too: unchanged words keep theirs, and replacements take over those of the words they replace.
+    """
     new = tokens(text)
     if not old:
         return _spread(new, start, end)
@@ -271,9 +293,13 @@ def align_words(old: list[Word], text: str, start: float, end: float) -> list[Wo
     out: list[Word] = []
     for tag, i1, i2, j1, j2 in SequenceMatcher(None, old_toks, new, autojunk=False).get_opcodes():
         if tag == "equal":
-            out += [Word(new[j1 + k], old[i1 + k].start, old[i1 + k].end, old[i1 + k].p) for k in range(i2 - i1)]
+            out += [Word(new[j1 + k], old[i1 + k].start, old[i1 + k].end, old[i1 + k].p, old[i1 + k].id)
+                    for k in range(i2 - i1)]
         elif tag == "replace":
-            out += _spread(new[j1:j2], old[i1].start, old[i2 - 1].end)
+            replaced = _spread(new[j1:j2], old[i1].start, old[i2 - 1].end)
+            for w, before in zip(replaced, old[i1:i2]):
+                w.id = before.id
+            out += replaced
         elif tag == "insert":  # squeeze into the pause before the next word (or after the last one)
             left = old[i1 - 1].end if i1 else start
             right = old[i1].start if i1 < len(old) else max(end, left)

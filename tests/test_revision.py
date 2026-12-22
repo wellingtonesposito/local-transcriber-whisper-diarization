@@ -130,3 +130,38 @@ def test_round_trip_and_export_shape(original, rev):
     t = again.to_transcript(original)
     assert [s.id for s in t.segments] == [0, 1] and t.speakers["SPEAKER_00"]["name"] == "Researcher"
     assert t.speakers["SPEAKER_01"]["name"] is None
+
+
+def test_words_keep_their_ids_through_edits(rev):
+    ids = lambda: [w.id for x in rev.excerpts for w in x.words]
+    before = ids()
+    assert len(set(before)) == len(before) and None not in before
+
+    first = rev.excerpts[0]
+    words = [w.w.strip() for w in first.words]
+    rev.set_text(first.id, " ".join(["Howdy", *words[1:], "friend"]))  # one corrected, one added
+    after = [w.id for w in rev.excerpts[0].words]
+    assert after[:-1] == before[:len(words)]  # the correction took over the replaced word's id
+    assert after[-1] not in before
+
+    everything = ids()
+    rev.split(rev.excerpts[0].id, 1)
+    assert ids() == everything  # splitting only moves words
+    rev.add("SPEAKER_00", 0.5, "brand new words", after_id=None)
+    assert len(set(ids())) == len(ids())
+
+    again = Revision.from_dict(rev.to_dict())
+    assert [w.id for x in again.excerpts for w in x.words] == ids() and again.next_word_id == rev.next_word_id
+
+
+def test_older_copies_are_numbered_and_originals_stay_as_they_were(original):
+    transcript = original
+    assert all("id" not in w for s in transcript.to_dict()["segments"] for w in s["words"])
+    old = Revision.from_transcript(transcript).to_dict()
+    old.pop("next_word_id")
+    for x in old["excerpts"]:
+        for w in x["words"]:
+            w.pop("id")
+    rev = Revision.from_dict(old)
+    ids = [w.id for x in rev.excerpts for w in x.words]
+    assert ids == list(range(len(ids))) and rev.next_word_id == len(ids)
