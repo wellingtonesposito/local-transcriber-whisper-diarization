@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ media.filename }} (text) · Transcriber{% endblock %}
+{% block wrapclass %} wide{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <a href="/projects/{{ project.id }}/transcripts">Transcripts</a> / <span>{{ media.filename }}</span></div>
+<div class="head">
+  <div class="grow"><h1>{{ media.filename }}</h1></div>
+  {% if current %}
+  <a class="btn" href="/media/{{ media.id }}">Back to review</a>
+  <button class="btn primary" x-data x-on:click="$store.dlg.show({{ {'projectId': project.id, 'mediaIds': [media.id], 'count': 1, 'name': media.filename} | tojson | forceescape }})"><svg class="i"><use href="#i-down"/></svg>Export</button>
+  {% endif %}
+</div>
+
+<div class="textview">
+  <nav class="card versions" aria-label="Text versions">
+    {% if current %}
+    <h2>Now</h2>
+    <a class="ver{{ ' on' if shown == 'revised' }}" href="/media/{{ media.id }}/text?version=revised" {% if shown == 'revised' %}aria-current="page"{% endif %}><b>Revised</b><small>With your latest changes</small></a>
+    <a class="ver{{ ' on' if shown == 'original' }}" href="/media/{{ media.id }}/text?version=original" {% if shown == 'original' %}aria-current="page"{% endif %}><b>Original</b><small>As the transcriber wrote it</small></a>
+    {% endif %}
+    <h2>Saved at export</h2>
+    {% for c in copies %}
+    <a class="ver{{ ' on' if shown == c.id }}" href="/media/{{ media.id }}/text?copy={{ c.id }}" {% if shown == c.id %}aria-current="page"{% endif %}><b>{{ c.when }}</b><small>{{ c.version_label }} · {{ c.formats_label }}</small></a>
+    {% else %}
+    <p class="muted small">A copy of the text is kept here each time you export.</p>
+    {% endfor %}
+  </nav>
+
+  <section class="card textdoc" aria-label="Transcript text" x-data="{ copied: false }">
+    <div class="docbar">
+      <span class="muted small grow">{{ heading }}</span>
+      <button class="btn sm" x-on:click="navigator.clipboard.writeText($refs.doc.textContent).then(() => { copied = true; setTimeout(() => copied = false, 2000) })"><span x-text="copied ? 'Copied' : 'Copy text'">Copy text</span></button>
+      <a class="btn sm" href="{{ download }}"><svg class="i"><use href="#i-down"/></svg>Download TXT</a>
+    </div>
+    <pre class="doc-text" x-ref="doc">{{ text }}</pre>
+  </section>
+</div>
+{% include "_export_modal.html" %}
+{% endblock %}

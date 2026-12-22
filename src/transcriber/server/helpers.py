@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -113,6 +114,12 @@ def fmt_hm(sec) -> str:
     if h:
         return f"{h}h {m:02d}m"
     return f"{m}m" if m else f"{sec}s"
+
+
+def fmt_when(ts) -> str:
+    """A saved date and time, like "Dec 22, 2026 at 14:05" (local time)."""
+    d = datetime.fromtimestamp(ts)
+    return f"{d:%b} {d.day}, {d:%Y} at {d:%H:%M}"
 
 
 def fmt_size(n) -> str:

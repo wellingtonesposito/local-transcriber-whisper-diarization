@@ -460,8 +460,9 @@ class _TagBalance:
 def test_pages_and_fragments_are_well_formed_html(client, video):
     pid, mid = transcribed(client, video)
     client.put(f"/api/media/{mid}/segments/1", json={"text": "Edited."})
+    client.get(f"/media/{mid}/export/txt")
     urls = ["/", f"/projects/{pid}", f"/projects/{pid}/files", f"/projects/{pid}/transcripts",
-            f"/projects/{pid}/transcripts/list", f"/media/{mid}", "/setup", "/projects/does-not-exist"]
+            f"/projects/{pid}/transcripts/list", f"/media/{mid}", f"/media/{mid}/text", "/setup", "/projects/does-not-exist"]
     for url in urls:
         html = client.get(url).text
         assert _TagBalance(html).errors == [], (url, _TagBalance(html).errors)
@@ -570,3 +571,31 @@ def test_upgrade_backs_up_existing_data(tmp_path):
     assert "pinned" not in [r[1] for r in copy.execute("PRAGMA table_info(media)")]  # taken before the upgrade
     DB(data / "app.db")
     assert len(list((data / "backups").iterdir())) == 1  # no backup when nothing changes
+
+
+def test_exports_keep_text_copies_that_can_be_read_later(client, video):
+    pid, mid = transcribed(client, video)
+    page = client.get(f"/media/{mid}/text")
+    assert page.status_code == 200 and "A copy of the text is kept here" in page.text and "Hello there." in page.text
+
+    assert client.get(f"/media/{mid}/export/vtt").status_code == 200
+    assert client.get(f"/media/{mid}/export/csv").status_code == 200  # same text: one copy, both formats
+    copies = client.app.state.db.list_exports(mid)
+    assert len(copies) == 1 and copies[0]["formats"] == "csv,vtt" and copies[0]["version"] == "revised"
+
+    # a later correction gives a second copy, and the first one still reads as it was
+    client.put(f"/api/media/{mid}/segments/0", json={"text": "Goodbye there."})
+    client.get(f"/projects/{pid}/export.zip", params={"formats": "txt,md", "version": "revised"})
+    newer, older = client.app.state.db.list_exports(mid)
+    assert older["id"] == copies[0]["id"] and newer["formats"] == "md,txt"
+    assert "Hello there." in client.get(f"/media/{mid}/exports/{older['id']}.txt").text
+    assert "Goodbye there." in client.get(f"/media/{mid}/exports/{newer['id']}.txt").text
+    shown = client.get(f"/media/{mid}/text", params={"copy": older["id"]}).text
+    assert "Hello there." in shown and "Goodbye there." not in shown
+
+    # previewing shows the chosen version and options, without saving anything
+    original = client.get(f"/media/{mid}/text", params={"version": "original", "timestamps": 0}).text
+    assert "SPEAKER_00: Hello there." in original and "Goodbye" not in original
+    assert len(client.app.state.db.list_exports(mid)) == 2
+    assert client.get(f"/media/{mid}/text", params={"copy": "nope"}).status_code == 404
+    assert client.get(f"/media/{mid}/exports/nope.txt").status_code == 404

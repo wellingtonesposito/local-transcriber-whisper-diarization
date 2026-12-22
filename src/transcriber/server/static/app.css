@@ -301,6 +301,20 @@ ol.how { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 1
 .msg-box { margin-top: 12px; padding: 10px 14px; border-radius: 10px; font-size: 14px; background: color-mix(in srgb, var(--red) 10%, var(--surface)); color: var(--red-text); }
 .msg-box.ok { background: color-mix(in srgb, var(--sage) 28%, var(--surface)); color: var(--ok-text); }
 
+.textview { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+.versions { padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; }
+.versions h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 0 8px; margin: 4px 0; }
+.versions h2 ~ h2 { margin-top: 16px; }
+.versions p { padding: 0 8px; margin: 0; }
+.ver { display: block; padding: 8px 10px; border-radius: 9px; color: var(--text); }
+.ver:hover { background: var(--surface-2); text-decoration: none; }
+.ver.on { background: color-mix(in srgb, var(--blue) 14%, var(--surface)); }
+.ver b { display: block; font-size: 13.5px; font-weight: 600; } .ver small { display: block; color: var(--muted); font-size: 12px; }
+.textdoc { min-width: 0; }
+.docbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.docbar .grow { flex: 1; }
+.doc-text { margin: 0; padding: 20px 24px 28px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 14.5px; line-height: 1.65; }
+@media (max-width: 1000px) { .textview { grid-template-columns: 1fr; } }
 @media (max-width: 1000px) { .work { grid-template-columns: 1fr; } .review.has-video { grid-template-columns: minmax(0, 1fr); grid-template-areas: "media" "tx"; } .settings { position: static; } .media { position: static; } .modal { grid-template-columns: 1fr; } .modal .r { border-radius: 0 0 18px 18px; } }
 @media (max-width: 760px) {
   .fmts { grid-template-columns: 1fr; }

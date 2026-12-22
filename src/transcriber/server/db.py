@@ -153,6 +153,23 @@ class DB:
     def delete_media(self, mid: str) -> None:
         self._x("DELETE FROM media WHERE id=?", (mid,))
 
+    # saved text copies of exports ------------------------------------------------------
+    def list_exports(self, mid: str) -> list[dict]:
+        return self._q("SELECT * FROM exports WHERE media_id=? ORDER BY created_at DESC", (mid,))
+
+    def find_export(self, mid: str, version: str, digest: str) -> dict | None:
+        rows = self._q("SELECT * FROM exports WHERE media_id=? AND version=? AND digest=?", (mid, version, digest))
+        return rows[0] if rows else None
+
+    def add_export(self, mid: str, version: str, formats: str, digest: str) -> str:
+        eid = new_id()
+        self._x("INSERT INTO exports(id,media_id,created_at,version,formats,digest) VALUES (?,?,?,?,?,?)",
+                (eid, mid, time.time(), version, formats, digest))
+        return eid
+
+    def update_export(self, eid: str, formats: str) -> None:
+        self._x("UPDATE exports SET formats=?, created_at=? WHERE id=?", (formats, time.time(), eid))
+
     # jobs -------------------------------------------------------------------------------
     def enqueue(self, media_id: str, settings: dict) -> int:
         jid = self._x("INSERT INTO jobs(media_id,status,settings,created_at) VALUES (?,?,?,?)",

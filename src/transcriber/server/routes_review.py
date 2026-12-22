@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import zipfile
 from pathlib import Path
+from urllib.parse import urlencode
 
 from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
@@ -13,9 +15,12 @@ from .. import config
 from ..core.revision import Revision, RevisionError
 from ..exporters import get_exporters, render as render_export
 from . import documents
-from .helpers import VIDEO_EXTS, content_disposition, export_options, export_version, safe_filename
+from .helpers import VIDEO_EXTS, content_disposition, export_options, export_version, fmt_when, safe_filename
 from .summary import transcript_summary
 from .web import Web
+
+
+log = logging.getLogger(__name__)
 
 
 def register(web: Web) -> None:
@@ -192,6 +197,12 @@ def register(web: Web) -> None:
         tag = "_original" if version == "original" else ""
         return f"{Path(m['filename']).stem}{ex.suffix}{tag}.{ex.ext}"
 
+    def keep_copy(m: dict, t, version: str, formats: list[str], opts) -> None:
+        try:
+            documents.save_copy(web.db, m, t, version, formats, opts)
+        except OSError:  # a full disk must not stop the download itself
+            log.warning("Could not keep a text copy of the export for %s", m["id"], exc_info=True)
+
     @app.get("/media/{mid}/export/{fmt}")
     def export_media(mid: str, fmt: str, request: Request):
         m = web.get_media_or_404(mid)
@@ -201,7 +212,9 @@ def register(web: Web) -> None:
         t = documents.load_version(m, version)
         if t is None:
             raise HTTPException(409, "This file has not been transcribed yet")
-        data, ex = render_export(fmt, t, None, export_options(request.query_params))
+        opts = export_options(request.query_params)
+        data, ex = render_export(fmt, t, None, opts)
+        keep_copy(m, t, version, [fmt], opts)
         return Response(data, media_type=ex.mime,
                         headers={"Content-Disposition": content_disposition(file_name(m, ex, version))})
 
@@ -234,8 +247,58 @@ def register(web: Web) -> None:
                         name = f"{stem} ({i}).{ex.ext}"
                     used.add(name)
                     z.writestr(name, data)
+                keep_copy(m, t, version, formats, opts)
         if not stems:
             raise HTTPException(409, "No transcribed files to export yet")
         archive = f"{stems[0]}.zip" if len(stems) == 1 else f"{safe_filename(p['name'])}_transcripts.zip"
         return Response(buf.getvalue(), media_type="application/zip",
                         headers={"Content-Disposition": content_disposition(archive)})
+
+    # ---- reading a transcript as text: now, or as it was at an earlier export ----------------
+    def version_label(version: str) -> str:
+        return "Original" if version == "original" else "Revised"
+
+    def saved_copies(mid: str) -> list[dict]:
+        exporters = get_exporters()
+        return [{**c, "when": fmt_when(c["created_at"]), "version_label": version_label(c["version"]),
+                 "formats_label": ", ".join(exporters[f].label for f in c["formats"].split(",") if f in exporters)}
+                for c in web.db.list_exports(mid)]
+
+    @app.get("/media/{mid}/text", response_class=HTMLResponse)
+    def text_page(request: Request, mid: str):
+        m = web.get_media_or_404(mid)
+        q = request.query_params
+        copies = saved_copies(mid)
+        current = m["status"] == "done" and documents.load_original(m) is not None
+        ctx = {"media": m, "project": web.get_project_or_404(m["project_id"]), "copies": copies,
+               "current": current, "exporters": get_exporters().values(), "nav_sub": "transcripts"}
+        if q.get("copy"):
+            copy = next((c for c in copies if c["id"] == q["copy"]), None)
+            if copy is None or not documents.copy_path(m, copy["id"]).exists():
+                raise HTTPException(404, "That saved copy no longer exists")
+            ctx.update(shown=copy["id"], text=documents.copy_path(m, copy["id"]).read_text(encoding="utf-8"),
+                       heading=f"{copy['version_label']}, as exported on {copy['when']}",
+                       download=f"/media/{mid}/exports/{copy['id']}.txt")
+        elif current:
+            version, opts = export_version(q), export_options(q)
+            data, _ = render_export("txt", documents.load_version(m, version), None, opts)
+            params = {"version": version, "timestamps": int(opts.timestamps), "precision": opts.ts_precision,
+                      "speaker_style": opts.speaker_style, "merge_turns": int(opts.merge_turns)}
+            ctx.update(shown=version, text=data.decode("utf-8"), heading=f"{version_label(version)}, as it is now",
+                       download=f"/media/{mid}/export/txt?{urlencode(params)}")
+        elif copies:
+            return RedirectResponse(f"/media/{mid}/text?copy={copies[0]['id']}", status_code=303)
+        else:
+            return RedirectResponse(f"/projects/{m['project_id']}", status_code=303)
+        return web.page(request, "text.html", **ctx)
+
+    @app.get("/media/{mid}/exports/{eid}.txt")
+    def saved_copy(mid: str, eid: str):
+        m = web.get_media_or_404(mid)
+        copy = next((c for c in web.db.list_exports(mid) if c["id"] == eid), None)
+        if copy is None or not documents.copy_path(m, eid).exists():
+            raise HTTPException(404, "That saved copy no longer exists")
+        day = fmt_when(copy["created_at"]).split(" at ")[0]
+        name = f"{Path(m['filename']).stem} ({version_label(copy['version'])}, {day}).txt"
+        return Response(documents.copy_path(m, eid).read_bytes(), media_type="text/plain",
+                        headers={"Content-Disposition": content_disposition(name)})

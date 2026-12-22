@@ -5,12 +5,16 @@ In each media folder: `transcript.json` is the Original (written by the pipeline
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
 from .. import config
 from ..core.model import Edits, Transcript
+from ..core.render import ExportOptions
 from ..core.revision import Revision
+from ..exporters import txt
+from .db import DB
 
 ORIGINAL, REVISION, UNDO, OLD_EDITS = "transcript.json", "revision.json", "revision.undo.json", "edits.json"
 
@@ -99,3 +103,25 @@ def delete_transcript(m: dict) -> None:
         (d / name).unlink(missing_ok=True)
     for ckpt in (d / "checkpoints").glob("*.json"):  # otherwise a re-run would just reuse the old result
         ckpt.unlink()
+
+
+def copy_path(m: dict, export_id: str) -> Path:
+    return folder(m) / "exports" / f"{export_id}.txt"
+
+
+def save_copy(db: DB, m: dict, t: Transcript, version: str, formats: list[str], opts: ExportOptions) -> None:
+    """Keep a text copy of what was just exported, so it can still be read later.
+
+    Exporting identical text again updates that copy instead of adding another.
+    """
+    data = txt.render(t, None, opts)
+    digest = hashlib.sha256(data).hexdigest()
+    old = db.find_export(m["id"], version, digest)
+    if old:
+        eid = old["id"]
+        db.update_export(eid, ",".join(sorted(set(old["formats"].split(",")) | set(formats))))
+    else:
+        eid = db.add_export(m["id"], version, ",".join(sorted(set(formats))), digest)
+    path = copy_path(m, eid)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)

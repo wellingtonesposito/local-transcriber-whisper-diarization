@@ -38,6 +38,7 @@
         <button class="switch" role="switch" aria-label="Voice tags in VTT" x-bind:class="{ on: $store.exp.voice }" x-bind:aria-checked="$store.exp.voice" x-on:click="$store.exp.set('voice', !$store.exp.voice)"></button></div>
       <div class="btns">
         <button class="btn primary" x-bind:disabled="!$store.exp.formats.length" x-on:click="$store.dlg.download()" x-text="$store.dlg.buttonLabel"></button>
+        <button class="btn" x-show="$store.dlg.scope && $store.dlg.scope.count === 1" x-on:click="$store.dlg.preview()">Preview text</button>
         <button class="btn" x-on:click="$store.dlg.close()">Cancel</button>
       </div>
     </div>

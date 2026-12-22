@@ -133,6 +133,10 @@
         const n = (this.scope ? this.scope.count : 0) * Alpine.store("exp").formats.length;
         return n > 1 ? "Download " + n + " files (.zip)" : "Download";
       },
+      preview() {
+        const s = this.scope;
+        if (s) window.location.href = "/media/" + s.mediaIds[0] + "/text?" + Alpine.store("exp").qs();
+      },
       download() {
         const e = Alpine.store("exp"), s = this.scope;
         if (!s || !e.formats.length) return;
