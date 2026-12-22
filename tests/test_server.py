@@ -2,10 +2,12 @@ import io
 import threading
 import time
 import zipfile
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from transcriber import config
 from transcriber.core import pipeline
 from transcriber.server.app import create_app
 from transcriber.server.runner import InlineRunner
@@ -462,7 +464,8 @@ def test_pages_and_fragments_are_well_formed_html(client, video):
     client.put(f"/api/media/{mid}/segments/1", json={"text": "Edited."})
     client.get(f"/media/{mid}/export/txt")
     urls = ["/", f"/projects/{pid}", f"/projects/{pid}/files", f"/projects/{pid}/transcripts",
-            f"/projects/{pid}/transcripts/list", f"/media/{mid}", f"/media/{mid}/text", "/setup", "/projects/does-not-exist"]
+            f"/projects/{pid}/transcripts/list", f"/media/{mid}", f"/media/{mid}/text", "/setup", "/projects/does-not-exist",
+            "/archived", "/nav/work"]
     for url in urls:
         html = client.get(url).text
         assert _TagBalance(html).errors == [], (url, _TagBalance(html).errors)
@@ -599,3 +602,76 @@ def test_exports_keep_text_copies_that_can_be_read_later(client, video):
     assert len(client.app.state.db.list_exports(mid)) == 2
     assert client.get(f"/media/{mid}/text", params={"copy": "nope"}).status_code == 404
     assert client.get(f"/media/{mid}/exports/nope.txt").status_code == 404
+
+
+def test_rename_keeps_the_extension_and_reaches_exports(client, video):
+    pid, mid = transcribed(client, video)
+    r = client.patch(f"/api/media/{mid}", json={"name": " P01 v1.2 / pilot "})
+    ext = Path(video).suffix
+    assert r.json()["filename"] == f"P01 v1.2 - pilot{ext}"
+    assert client.patch(f"/api/media/{mid}", json={"name": f"Final{ext}"}).json()["filename"] == f"Final{ext}"
+    assert "Final" in client.get(f"/media/{mid}/export/txt").headers["content-disposition"]
+    assert "Final" in client.get(f"/projects/{pid}/transcripts").text
+    assert client.get(f"/media/{mid}/file").status_code == 200  # the stored file did not move
+    for bad in ("", "  ", "..", ext):
+        assert client.patch(f"/api/media/{mid}", json={"name": bad}).status_code == 400, bad
+
+
+def test_delete_transcript_keeps_recording_and_copies_and_can_run_again(client, video):
+    pid, mid = transcribed(client, video)
+    client.put(f"/api/media/{mid}/segments/0", json={"text": "Corrected."})
+    client.get(f"/media/{mid}/export/txt")
+    client.put(f"/api/media/{mid}/pinned", json={"pinned": True})
+    folder = config.media_dir(pid, mid)
+    assert (folder / "transcript.json").exists() and list((folder / "checkpoints").glob("*.json"))
+
+    assert client.delete(f"/api/media/{mid}/transcript").json() == {"ok": True}
+    assert not (folder / "transcript.json").exists() and not (folder / "revision.json").exists()
+    assert not list((folder / "checkpoints").glob("*.json"))
+    assert list(folder.glob("original.*"))
+    m = client.app.state.db.get_media(mid)
+    assert m["status"] == "uploaded" and not m["pinned"] and m["bookmark"] is None
+    assert client.get(f"/api/media/{mid}/transcript").status_code == 404
+    assert client.delete(f"/api/media/{mid}/transcript").status_code == 409
+
+    # the saved copy is still readable, and the recording can be transcribed afresh
+    assert "Corrected." in client.get(f"/media/{mid}/text").text
+    assert "Saved text copies (1)" in client.get(f"/projects/{pid}").text
+    client.post(f"/api/projects/{pid}/transcribe", json={})
+    wait_for(client, pid, mid, "done")
+    rows = client.get(f"/api/media/{mid}/transcript").json()["rows"]
+    assert rows[0]["text"] == "Hello there."
+
+
+def test_archive_hides_a_project_without_deleting(client, video):
+    pid, mid = transcribed(client, video)
+    client.put(f"/api/projects/{pid}/pinned", json={"pinned": True})
+    assert client.put(f"/api/projects/{pid}/archived", json={"archived": True}).json() == {"archived": True}
+    home = client.get("/").text
+    assert f'href="/projects/{pid}"' not in home
+    assert "Study A" in client.get("/archived").text
+    assert client.get(f"/projects/{pid}").status_code == 200  # still there, and says it is archived
+    assert "This project is archived" in client.get(f"/projects/{pid}").text
+    assert client.get(f"/api/media/{mid}/transcript").status_code == 200
+    client.put(f"/api/projects/{pid}/archived", json={"archived": False})
+    assert f'href="/projects/{pid}"' in client.get("/").text
+    assert client.put("/api/projects/nope/archived", json={"archived": True}).status_code == 404
+
+
+def test_sidebar_shortcuts(client, video):
+    pid, mid = transcribed(client, video)
+    nav = lambda: client.get("/nav/work").text
+    assert "Pinned" not in nav() and "In progress" not in nav() and "Recent" not in nav()
+
+    client.get(f"/media/{mid}")
+    assert "Recent" in nav() and f'href="/media/{mid}"' in nav()
+    client.put(f"/api/media/{mid}/bookmark", json={"id": 0})
+    assert "In progress" in nav()
+    client.put(f"/api/media/{mid}/pinned", json={"pinned": True})
+    client.put(f"/api/projects/{pid}/pinned", json={"pinned": True})
+    assert "Pinned" in nav() and f'href="/projects/{pid}"' in nav()
+
+    client.put(f"/api/media/{mid}/reviewed", json={"reviewed": True})
+    assert "In progress" not in nav()
+    client.put(f"/api/projects/{pid}/archived", json={"archived": True})
+    assert nav().strip() == ""  # archived work is out of the way

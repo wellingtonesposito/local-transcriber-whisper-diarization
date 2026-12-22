@@ -1,0 +1,14 @@
+{# Controls shared by the file lists and page headings. `m` is a media row, `p` a project. #}
+{% macro pin_button(kind, id, pinned, label='') %}
+<button type="button" class="btn sm ghost pin{{ '' if label else ' icon' }}" x-data="{ on: {{ 'true' if pinned else 'false' }} }"
+        x-on:click="on = await $store.app.pin('{{ kind }}', '{{ id }}', !on)" x-bind:aria-pressed="on"
+        x-bind:title="on ? 'Unpin from the sidebar' : 'Pin to the sidebar'" aria-label="Pin to the sidebar">
+  <svg class="i"><use href="#i-pin"/></svg>{% if label %}<span x-text="on ? 'Pinned' : 'Pin'">{{ 'Pinned' if pinned else 'Pin' }}</span>{% endif %}</button>
+{% endmacro %}
+
+{% macro more_menu(name) %}
+<div class="menu" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape="open = false">
+  <button type="button" class="btn sm ghost icon" aria-haspopup="true" x-bind:aria-expanded="open" aria-label="More actions for {{ name }}" title="More actions" x-on:click="open = !open"><svg class="i"><use href="#i-more"/></svg></button>
+  <div class="menu-list" x-show="open" x-cloak x-on:click="open = false">{{ caller() }}</div>
+</div>
+{% endmacro %}

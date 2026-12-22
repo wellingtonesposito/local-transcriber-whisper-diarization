@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import time
 import zipfile
 from pathlib import Path
 from urllib.parse import urlencode
@@ -181,6 +182,7 @@ def register(web: Web) -> None:
         m = web.get_media_or_404(mid)
         if m["status"] != "done":
             return RedirectResponse(f"/projects/{m['project_id']}", status_code=303)
+        web.db.update_media(mid, opened_at=time.time())  # for "Recent" in the sidebar
         return web.page(request, "review.html", media=m, project=web.get_project_or_404(m["project_id"]),
                         exporters=get_exporters().values(), is_video=m["ext"] in VIDEO_EXTS, nav_sub="transcripts")
 

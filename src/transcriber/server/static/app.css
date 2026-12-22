@@ -153,7 +153,8 @@ details > summary { cursor: pointer; color: var(--blue-text); font-size: 13.5px;
 .uploads { margin-top: 12px; display: grid; gap: 8px; }
 .upload { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 14px; padding: 10px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
 .upload .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.files { margin-top: 18px; overflow: hidden; }
+.files { margin-top: 18px; }
+.files > .frow:last-child { border-radius: 0 0 var(--r) var(--r); }
 .files .top { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .files .top .grow { flex: 1; display: flex; gap: 10px; align-items: center; }
 .frow { display: grid; grid-template-columns: 40px minmax(0,1fr) 170px auto; gap: 14px; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border); }
@@ -315,11 +316,32 @@ ol.how { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 1
 .docbar .grow { flex: 1; }
 .doc-text { margin: 0; padding: 20px 24px 28px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 14.5px; line-height: 1.65; }
 @media (max-width: 1000px) { .textview { grid-template-columns: 1fr; } }
+.menu { position: relative; }
+.menu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 210px; display: grid; padding: 6px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow-lg); }
+.menu-list button, .menu-list a { border: 0; background: transparent; text-align: left; padding: 8px 10px; border-radius: 8px; font-size: 13.5px; color: var(--text); white-space: nowrap; }
+.menu-list button:hover, .menu-list a:hover { background: var(--surface-2); text-decoration: none; }
+.menu-list .danger { color: var(--red-text); }
+.btn.pin[aria-pressed=true] { color: var(--blue-text); }
+.btn.pin[aria-pressed=true] svg { fill: currentColor; }
+.titlerow { display: flex; align-items: center; gap: 4px; min-width: 0; } .titlerow h1 { margin-right: 6px; overflow-wrap: anywhere; min-width: 0; }
+.projwrap { position: relative; display: grid; }
+.projwrap > .pin { position: absolute; top: 14px; right: 14px; }
+.archived-note { margin: -10px 0 18px; }
+#nav-work:not(:has(details)) { display: none; }
+.navsec + .navsec { margin-top: 12px; }
+.navsec summary.label { margin-top: 0; cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; border-radius: 6px; }
+.navsec summary.label::-webkit-details-marker { display: none; }
+.navsec summary.label::after { content: "▾"; font-size: 10px; }
+.navsec:not([open]) summary.label::after { content: "▸"; }
+.navsec > div { display: grid; gap: 2px; }
+.navsec .nav-item { font-size: 14px; padding: 6px 10px; } .navsec .nav-item svg.i { width: 16px; height: 16px; }
 @media (max-width: 1000px) { .work { grid-template-columns: 1fr; } .review.has-video { grid-template-columns: minmax(0, 1fr); grid-template-areas: "media" "tx"; } .settings { position: static; } .media { position: static; } .modal { grid-template-columns: 1fr; } .modal .r { border-radius: 0 0 18px 18px; } }
 @media (max-width: 760px) {
   .fmts { grid-template-columns: 1fr; }
   .app { grid-template-columns: 1fr; } .side { position: static; height: auto; flex-direction: row; align-items: center; padding: 10px 14px; overflow-x: auto; gap: 14px; border-right: 0; border-bottom: 1px solid var(--border); }
   .side .hide-btn { display: none; }
+  .side #nav-work { display: none; }  /* shortcuts need the tall sidebar */
   .side .label, .side .count { display: none; } .side nav { display: flex; } .nav-item { width: auto; white-space: nowrap; } .nav-item.on::before { display: none; }
   .player { left: 0; } .frow { grid-template-columns: 40px 1fr; } .frow .fstat, .frow .fact { grid-column: 2; justify-content: flex-start; }
   .ferr { grid-column: 1 / -1; } .player .in { grid-template-columns: auto 1fr; } .player .in > :last-child { display: none; }

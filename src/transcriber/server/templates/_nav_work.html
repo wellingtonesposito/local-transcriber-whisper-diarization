@@ -1,0 +1,10 @@
+{% for section in nav_work %}
+<details class="navsec" data-sec="{{ section.key }}" open>
+  <summary class="label">{{ section.title }}</summary>
+  <div>
+    {% for it in section["items"] %}
+    <a class="nav-item" href="{{ it.href }}" title="{{ it.hint }}"><svg class="i"><use href="#i-{{ it.icon }}"/></svg><span class="t">{{ it.name }}</span></a>
+    {% endfor %}
+  </div>
+</details>
+{% endfor %}

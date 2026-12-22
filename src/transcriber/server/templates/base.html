@@ -40,6 +40,9 @@
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12h-1" transform="translate(0 -3)"/></symbol>
   <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M8 3h8l-1 7 3 3v2H6v-2l3-3zM12 15v6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3" stroke-linecap="round"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><path d="M3 4h18v4H3zM5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
 </svg>
 
@@ -57,6 +60,7 @@
         <button class="icon-btn hide-btn" x-on:click="$store.sidebar.toggle()" aria-label="Hide sidebar" title="Hide sidebar"><svg class="i"><use href="#i-sidebar"/></svg></button>
       </div>
     </div>
+    <nav aria-label="Shortcuts" id="nav-work">{% include "_nav_work.html" %}</nav>
     <nav aria-label="Projects">
       <div class="label">Projects</div>
       <a class="nav-item{{ ' on' if nav_page == 'projects' }}" href="/"><svg class="i"><use href="#i-folder"/></svg><span class="t">All projects</span><span class="count">{{ nav_projects | length }}</span></a>
@@ -67,6 +71,11 @@
       <a class="nav-item sub{{ ' on' if nav_sub == 'transcripts' }}" href="/projects/{{ p.id }}/transcripts"><svg class="i"><use href="#i-doc"/></svg><span class="t">Transcripts</span><span class="count">{{ p.n_done }}</span></a>
       {% endif %}
       {% endfor %}
+      <a class="nav-item{{ ' on' if nav_page == 'archived' }}{{ ' parent' if nav_archived_open }}" href="/archived"><svg class="i"><use href="#i-archive"/></svg><span class="t">Archived</span><span class="count">{{ nav_archived }}</span></a>
+      {% if nav_archived_open %}
+      <a class="nav-item sub{{ ' on' if nav_sub == 'recordings' }}" href="/projects/{{ nav_archived_open.id }}"><svg class="i"><use href="#i-audio"/></svg><span class="t">Recordings</span><span class="count">{{ nav_archived_open.n_files }}</span></a>
+      <a class="nav-item sub{{ ' on' if nav_sub == 'transcripts' }}" href="/projects/{{ nav_archived_open.id }}/transcripts"><svg class="i"><use href="#i-doc"/></svg><span class="t">Transcripts</span><span class="count">{{ nav_archived_open.n_done }}</span></a>
+      {% endif %}
     </nav>
     <nav aria-label="App">
       <div class="label">App</div>
@@ -76,6 +85,19 @@
   <main class="main{% block mainclass %}{% endblock %}">
     <div class="wrap{% block wrapclass %}{% endblock %}">{% block content %}{% endblock %}</div>
   </main>
+</div>
+
+<div class="scrim" x-data x-show="$store.rename.id" x-cloak x-on:click.self="$store.rename.close()"
+     x-on:keydown.escape.window="$store.rename.close()" role="dialog" aria-modal="true" aria-labelledby="rename-title">
+  <form class="modal small" x-on:submit.prevent="$store.rename.save()">
+    <h2 id="rename-title">Rename</h2>
+    <p class="muted small">Used for the recording, its transcript and exported files.</p>
+    <label class="field">Name <input type="text" id="rename-input" maxlength="180" required x-model="$store.rename.value"></label>
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px">
+      <button type="button" class="btn" x-on:click="$store.rename.close()">Cancel</button>
+      <button class="btn primary">Save name</button>
+    </div>
+  </form>
 </div>
 </body>
 </html>

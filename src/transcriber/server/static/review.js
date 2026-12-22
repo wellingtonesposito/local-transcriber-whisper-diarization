@@ -3,7 +3,7 @@
   "use strict";
 
   document.addEventListener("alpine:init", () => {
-    const { api, toast, store } = window.Transcriber;
+    const { api, toast, store, refreshNav } = window.Transcriber;
 
     Alpine.data("review", (mid, reviewedInitial) => {
       // Kept outside Alpine's reactive state: thousands of word timings would make every update expensive.
@@ -200,6 +200,7 @@
             const r = await api("PUT", url + "/reviewed", { reviewed: !this.reviewed });
             this.reviewed = r.reviewed;
             if (r.reviewed) this.bookmark = null;  // a finished transcript has no "stopped here" flag
+            refreshNav();
           }
           catch (e) { toast(e.message); }
         },
@@ -354,6 +355,7 @@
         async setBookmark(id) {
           try {
             this.bookmark = (await api("PUT", url + "/bookmark", { id })).bookmark;
+            refreshNav();  // "In progress" lists flagged transcripts
             if (id !== null) { this.reviewed = false; toast("Flagged. You'll come back here next time."); }
           } catch (e) { toast(e.message); }
         },

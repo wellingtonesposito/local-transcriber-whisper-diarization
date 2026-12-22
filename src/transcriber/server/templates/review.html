@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_row_actions.html" import pin_button %}
 {% block title %}{{ media.filename }} · Transcriber{% endblock %}
 {% block scripts %}<script src="/static/review.js"></script>{% endblock %}
 {% block mainclass %} has-player{% endblock %}
@@ -7,7 +8,10 @@
 <div x-data="review('{{ media.id }}', {{ 'true' if media.reviewed else 'false' }})" x-init="load()">
   <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <a href="/projects/{{ project.id }}/transcripts">Transcripts</a> / <span>{{ media.filename }}</span></div>
   <div class="head">
-    <div class="grow"><h1>{{ media.filename }}</h1></div>
+    <div class="grow titlerow"><h1>{{ media.filename }}</h1>
+      <button type="button" class="btn sm ghost icon" aria-label="Rename" title="Rename" x-on:click="$store.rename.open('{{ media.id }}', {{ media.filename | tojson | forceescape }})"><svg class="i"><use href="#i-edit"/></svg></button>
+      {{ pin_button('media', media.id, media.pinned) }}
+    </div>
     <div class="seg-ctl" role="group" aria-label="Version">
       <button x-bind:class="{ on: $store.exp.version === 'original' }" x-on:click="$store.exp.version = 'original'">Original</button>
       <button x-bind:class="{ on: $store.exp.version === 'revised' }" x-on:click="$store.exp.version = 'revised'">Revised</button>

@@ -23,7 +23,22 @@
 
   function store(key, value) { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { /* storage unavailable */ } return null; }
 
-  window.Transcriber = { api, toast, store };  // shared with review.js
+  // ---- sidebar shortcuts (Pinned, In progress, Recent) ------------------------------------
+  function restoreSections() {
+    for (const d of document.querySelectorAll(".navsec")) d.open = store("transcriber.nav." + d.dataset.sec) !== "closed";
+  }
+  function refreshNav() {
+    const el = document.getElementById("nav-work");
+    if (el) htmx.ajax("GET", "/nav/work", { target: el, swap: "innerHTML" }).then(restoreSections);
+  }
+  document.addEventListener("DOMContentLoaded", restoreSections);
+  // Remember on click, not on "toggle": that also fires while the page is still loading.
+  document.addEventListener("click", (e) => {
+    const summary = e.target.closest ? e.target.closest(".navsec > summary") : null;
+    if (summary) store("transcriber.nav." + summary.parentElement.dataset.sec, summary.parentElement.open ? "closed" : "open");
+  });
+
+  window.Transcriber = { api, toast, store, refreshNav };  // shared with review.js
 
   // ---- live progress -------------------------------------------------------------------
   const STAGES = { prepare: "Preparing audio", transcribe: "Transcribing", diarize: "Identifying speakers", align: "Finishing" };
@@ -71,7 +86,48 @@
       async removeMedia(id, name, done) {
         const msg = done ? 'Remove "' + name + '" and its transcript? This cannot be undone.' : 'Remove "' + name + '"?';
         if (!confirm(msg)) return;
-        try { await api("DELETE", "/api/media/" + id); refreshFiles(); } catch (e) { toast(e.message); }
+        try { await api("DELETE", "/api/media/" + id); refreshFiles(); refreshNav(); } catch (e) { toast(e.message); }
+      },
+      async deleteTranscript(id, name) {
+        if (!confirm('Delete the transcript of "' + name + '"?\n\nYour corrections to it are deleted too. The recording and the saved text copies are kept. This cannot be undone.')) return;
+        try {
+          await api("DELETE", "/api/media/" + id + "/transcript");
+          toast("Transcript deleted. You can transcribe the recording again.");
+          refreshFiles(); refreshNav();
+        } catch (e) { toast(e.message); }
+      },
+      // kind is "media" or "projects". Returns the new state, so a button can show it.
+      async pin(kind, id, pinned) {
+        try {
+          const r = await api("PUT", "/api/" + kind + "/" + id + "/pinned", { pinned });
+          refreshNav();
+          return r.pinned;
+        } catch (e) { toast(e.message); return !pinned; }
+      },
+      async setArchived(pid, archived) {
+        try {
+          await api("PUT", "/api/projects/" + pid + "/archived", { archived });
+          if (archived) window.location.href = "/archived"; else window.location.reload();
+        } catch (e) { toast(e.message); }
+      },
+    });
+
+    Alpine.store("rename", {
+      id: null, value: "",
+      open(id, name) {
+        const dot = name.lastIndexOf(".");
+        this.value = dot > 0 ? name.slice(0, dot) : name;  // the extension is kept by the server
+        this.id = id;
+        setTimeout(() => { const i = document.getElementById("rename-input"); i.focus(); i.select(); }, 40);
+      },
+      close() { this.id = null; },
+      async save() {
+        try {
+          await api("PATCH", "/api/media/" + this.id, { name: this.value });
+          this.close();
+          if (document.querySelector("[data-project]")) { refreshFiles(); refreshNav(); }
+          else window.location.reload();  // the name is in the heading and breadcrumbs here
+        } catch (e) { toast(e.message); }
       },
     });
 

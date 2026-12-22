@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Archived · Transcriber{% endblock %}
+{% block content %}
+<div class="head">
+  <div class="grow"><h1>Archived projects</h1><div class="sub">Hidden from your lists. Nothing in them has been deleted.</div></div>
+</div>
+{% if projects %}
+<div class="card files">
+  {% for p in projects %}
+  <div class="frow">
+    <div class="fic"><svg class="i"><use href="#i-archive"/></svg></div>
+    <div style="min-width:0">
+      <div class="fname" title="{{ p.name }}"><a href="/projects/{{ p.id }}">{{ p.name }}</a></div>
+      <div class="fmeta num">{{ p.n_done }} of {{ p.n_files }} transcribed · {{ p.total_duration | hm }}</div>
+    </div>
+    <div class="fstat"></div>
+    <div class="fact">
+      <a class="btn sm ghost" href="/projects/{{ p.id }}">Open</a>
+      <button class="btn sm" x-data x-on:click="$store.app.setArchived('{{ p.id }}', false)">Unarchive</button>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty" style="padding: 40px 20px">No archived projects. You can archive a project from its page.</div>
+{% endif %}
+{% endblock %}

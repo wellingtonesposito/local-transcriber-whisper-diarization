@@ -1,3 +1,4 @@
+{% from "_row_actions.html" import more_menu %}
 {% set stage_labels = {'prepare': 'Preparing audio', 'transcribe': 'Transcribing', 'diarize': 'Identifying speakers', 'align': 'Finishing'} %}
 {% set status_labels = {'uploaded': 'Ready', 'queued': 'Queued', 'running': 'Transcribing', 'done': 'Transcribed', 'failed': 'Needs attention', 'cancelled': 'Cancelled'} %}
 {% if media %}
@@ -35,6 +36,11 @@
       {% else %}
         <button class="btn sm primary" x-on:click="$store.app.transcribe('{{ project.id }}', ['{{ m.id }}'])">{{ 'Retry' if m.status == 'failed' else 'Transcribe' }}</button>
       {% endif %}
+      {% call more_menu(m.filename) %}
+        <button type="button" x-on:click="$store.rename.open('{{ m.id }}', {{ m.filename | tojson | forceescape }})">Rename</button>
+        {% if copy_counts.get(m.id) %}<a href="/media/{{ m.id }}/text">Saved text copies ({{ copy_counts[m.id] }})</a>{% endif %}
+        {% if m.status == 'done' %}<button type="button" class="danger" x-on:click="$store.app.deleteTranscript('{{ m.id }}', {{ m.filename | tojson | forceescape }})">Delete transcript only</button>{% endif %}
+      {% endcall %}
       {% if m.status not in ('running',) %}
         <button class="btn sm ghost icon" aria-label="Remove {{ m.filename }}" title="Remove file" x-on:click="$store.app.removeMedia('{{ m.id }}', {{ m.filename | tojson | forceescape }}, {{ 'true' if m.status == 'done' else 'false' }})"><svg class="i" style="width:16px;height:16px"><use href="#i-trash"/></svg></button>
       {% endif %}

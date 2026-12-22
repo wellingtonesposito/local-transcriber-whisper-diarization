@@ -17,7 +17,7 @@ from fastapi.templating import Jinja2Templates
 from .. import __version__, config
 from ..core import audio, device
 from ..exporters import get_exporters
-from . import routes_review
+from . import routes_library, routes_review
 from .db import DB, new_id
 from .events import EventBus
 from .helpers import (LANGUAGES, MEDIA_EXTS, MODEL_SIZES, VIDEO_EXTS, clean_settings, export_options, fmt_duration,
@@ -70,7 +70,8 @@ def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
     # --- pages -----------------------------------------------------------------------------
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request):
-        return page(request, "projects.html", projects=db().list_projects(), nav_page="projects")
+        projects = [p for p in db().list_projects() if not p["archived"]]
+        return page(request, "projects.html", projects=projects, nav_page="projects")
 
     @app.post("/projects")
     async def create_project(request: Request):
@@ -88,7 +89,7 @@ def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
         pending = sum(m["status"] in ("uploaded", "failed", "cancelled") for m in media)
         done_ids = [m["id"] for m in media if m["status"] == "done"]
         return {"project": p, "media": media, "settings": settings, "pending": pending, "video_exts": VIDEO_EXTS,
-                "done_ids": done_ids,
+                "done_ids": done_ids, "copy_counts": db().export_counts(p["id"]),
                 "model_sizes": MODEL_SIZES, "languages": LANGUAGES, "exporters": get_exporters().values(),
                 "has_token": config.has_hf_token(), "extensions": sorted(MEDIA_EXTS)}
 
@@ -275,4 +276,5 @@ def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
         return HTMLResponse(html, status_code=exc.status_code)
 
     routes_review.register(web)
+    routes_library.register(web)
     return app

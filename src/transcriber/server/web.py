@@ -36,8 +36,28 @@ class Web:
     def nav_ctx(self, ctx: dict) -> dict:
         """What the sidebar needs on every page."""
         proj = ctx.get("project")
-        return {"nav_projects": self.db.list_projects(), "nav_active": proj["id"] if proj else None,
+        projects = self.db.list_projects()
+        active = [p for p in projects if not p["archived"]]
+        return {"nav_projects": active, "nav_archived": len(projects) - len(active),
+                "nav_active": proj["id"] if proj else None,
+                "nav_archived_open": next((p for p in projects if proj and p["id"] == proj["id"] and p["archived"]), None),
+                "nav_work": self.nav_work(active),
                 "nav_page": ctx.get("nav_page", ""), "nav_sub": ctx.get("nav_sub", "")}
+
+    def nav_work(self, projects: list[dict]) -> list[dict]:
+        """The shortcut sections above the project list. Empty sections are left out."""
+        def transcript(m: dict, icon: str) -> dict:
+            return {"href": f"/media/{m['id']}", "name": m["filename"], "icon": icon,
+                    "hint": f"{m['filename']} · {m['project_name']}"}
+
+        # Pinned shows everything you pinned; the other two keep to the five latest.
+        pinned = [{"href": f"/projects/{p['id']}", "name": p["name"], "icon": "folder", "hint": p["name"]}
+                  for p in projects if p["pinned"]]
+        pinned += [transcript(m, "doc") for m in self.db.pinned_transcripts()]
+        sections = [("pinned", "Pinned", pinned),
+                    ("progress", "In progress", [transcript(m, "flag") for m in self.db.unfinished_transcripts()]),
+                    ("recent", "Recent", [transcript(m, "doc") for m in self.db.recent_transcripts()])]
+        return [{"key": k, "title": t, "items": items} for k, t, items in sections if items]
 
     def page(self, request: Request, name: str, **ctx):
         return self.templates.TemplateResponse(request, name, {"version": __version__, **self.nav_ctx(ctx), **ctx})

@@ -153,6 +153,26 @@ class DB:
     def delete_media(self, mid: str) -> None:
         self._x("DELETE FROM media WHERE id=?", (mid,))
 
+    # sidebar shortcuts ------------------------------------------------------------------
+    def _transcripts_where(self, condition: str, order: str, limit: int = -1) -> list[dict]:
+        """Transcribed files outside archived projects, for the sidebar."""
+        return self._q(f"""SELECT m.*, p.name AS project_name FROM media m JOIN projects p ON p.id = m.project_id
+                           WHERE p.archived = 0 AND m.status = 'done' AND {condition} ORDER BY {order} LIMIT ?""", (limit,))
+
+    def pinned_transcripts(self) -> list[dict]:
+        return self._transcripts_where("m.pinned = 1", "m.filename COLLATE NOCASE")
+
+    def unfinished_transcripts(self, limit: int = 5) -> list[dict]:
+        return self._transcripts_where("m.bookmark IS NOT NULL", "m.opened_at DESC", limit)
+
+    def recent_transcripts(self, limit: int = 5) -> list[dict]:
+        return self._transcripts_where("m.opened_at IS NOT NULL", "m.opened_at DESC", limit)
+
+    def export_counts(self, project_id: str) -> dict[str, int]:
+        rows = self._q("""SELECT e.media_id, COUNT(*) AS n FROM exports e JOIN media m ON m.id = e.media_id
+                          WHERE m.project_id = ? GROUP BY e.media_id""", (project_id,))
+        return {r["media_id"]: r["n"] for r in rows}
+
     # saved text copies of exports ------------------------------------------------------
     def list_exports(self, mid: str) -> list[dict]:
         return self._q("SELECT * FROM exports WHERE media_id=? ORDER BY created_at DESC", (mid,))

@@ -1,3 +1,4 @@
+{% from "_row_actions.html" import pin_button, more_menu %}
 {% set state_labels = {'to_review': 'To review', 'in_review': 'In review', 'reviewed': 'Reviewed'} %}
 {% set state_class = {'to_review': 'queued', 'in_review': 'info', 'reviewed': 'done'} %}
 
@@ -26,8 +27,13 @@
     <div class="fact">
       <a class="btn sm {{ 'primary' if m.state != 'reviewed' }}" href="/media/{{ m.id }}">{{ 'Open' if m.state == 'reviewed' else 'Review' }}</a>
       <a class="btn sm ghost" href="/media/{{ m.id }}/text">View text</a>
-      <button class="btn sm ghost" x-on:click="$store.app.setReviewed('{{ m.id }}', {{ 'false' if m.state == 'reviewed' else 'true' }})">{{ 'Mark to review' if m.state == 'reviewed' else 'Mark reviewed' }}</button>
       <button class="btn sm ghost" x-on:click="$store.dlg.show({{ {'projectId': project.id, 'mediaIds': [m.id], 'count': 1, 'name': m.filename} | tojson | forceescape }})">Export</button>
+      {{ pin_button('media', m.id, m.pinned) }}
+      {% call more_menu(m.filename) %}
+        <button type="button" x-on:click="$store.app.setReviewed('{{ m.id }}', {{ 'false' if m.state == 'reviewed' else 'true' }})">{{ 'Mark to review' if m.state == 'reviewed' else 'Mark reviewed' }}</button>
+        <button type="button" x-on:click="$store.rename.open('{{ m.id }}', {{ m.filename | tojson | forceescape }})">Rename</button>
+        <button type="button" class="danger" x-on:click="$store.app.deleteTranscript('{{ m.id }}', {{ m.filename | tojson | forceescape }})">Delete transcript</button>
+      {% endcall %}
     </div>
   </div>
   {% endfor %}
