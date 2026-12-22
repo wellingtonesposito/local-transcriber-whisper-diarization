@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_row_actions.html" import pin_button %}
 {% block title %}{{ media.filename }} · Transcriber{% endblock %}
-{% block scripts %}<script src="/static/review.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('review.js') }}"></script>{% endblock %}
 {% block mainclass %} has-player{% endblock %}
 {% block wrapclass %} wide{% endblock %}
 {% block content %}
@@ -108,11 +108,13 @@
                     <div class="seg-edit" x-bind:class="{ deleted: s.deleted }">
                       <span class="txt" x-bind:id="'edit-' + s.id" x-bind:contenteditable="!s.deleted" spellcheck="true"
                             x-on:blur="commit(s, $event.target)" x-on:keydown.enter.prevent="$event.target.blur()" x-on:keydown.escape.prevent="stopEdit()" x-text="s.text"></span>
-                      <select aria-label="Speaker of this sentence" x-bind:disabled="s.deleted" x-on:change="setSpeaker(s, $event.target.value)">
-                        <template x-for="p in speakers" x-bind:key="p.id"><option x-bind:value="p.id" x-bind:selected="p.id === s.speaker" x-text="p.name || p.id"></option></template>
-                        <option value="new">New speaker</option>
-                      </select>
-                      <button class="btn sm ghost" x-on:click="toggleDelete(s)" x-text="s.deleted ? 'Restore' : 'Remove'"></button>
+                      <div class="seg-side">
+                        <select aria-label="Speaker of this sentence" x-bind:disabled="s.deleted" x-on:change="setSpeaker(s, $event.target.value)">
+                          <template x-for="p in speakers" x-bind:key="p.id"><option x-bind:value="p.id" x-bind:selected="p.id === s.speaker" x-text="p.name || p.id"></option></template>
+                          <option value="new">New speaker</option>
+                        </select>
+                        <button class="btn sm ghost" x-on:click="toggleDelete(s)" x-text="s.deleted ? 'Restore' : 'Remove'"></button>
+                      </div>
                     </div>
                   </template>
                 </div>

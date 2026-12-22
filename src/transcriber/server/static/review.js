@@ -190,7 +190,8 @@
           // not been scrolled into its pinned position yet.
           const media = this.theater ? document.querySelector(".media") : null;
           const top = Math.max(90, media ? media.getBoundingClientRect().height + 16 : 0);
-          const bottom = window.innerHeight - 150;
+          const bar = document.querySelector(".player");  // its height depends on the window width
+          const bottom = (bar ? bar.getBoundingClientRect().top : window.innerHeight) - 30;
           const r = el.getBoundingClientRect();
           if (r.top < top || r.bottom > bottom) window.scrollBy({ top: r.top - (top + (bottom - top) * 0.4), behavior: "smooth" });
         },

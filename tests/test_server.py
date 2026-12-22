@@ -1,4 +1,5 @@
 import io
+import re
 import threading
 import time
 import zipfile
@@ -675,3 +676,13 @@ def test_sidebar_shortcuts(client, video):
     assert "In progress" not in nav()
     client.put(f"/api/projects/{pid}/archived", json={"archived": True})
     assert nav().strip() == ""  # archived work is out of the way
+
+
+def test_stylesheets_and_scripts_get_a_new_url_when_they_change(client, video):
+    pid, mid = transcribed(client, video)
+    for url in ("/", f"/projects/{pid}", f"/media/{mid}", f"/media/{mid}/text", "/projects/does-not-exist"):
+        links = re.findall(r'(?:src|href)="(/static/[^"]+)"', client.get(url).text)
+        assert links, url
+        for link in links:
+            assert re.fullmatch(r"/static/[\w./-]+\?v=\d+", link), (url, link)
+            assert client.get(link).status_code == 200, link

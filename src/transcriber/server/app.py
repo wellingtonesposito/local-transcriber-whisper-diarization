@@ -30,6 +30,14 @@ HERE = Path(__file__).parent
 ALLOWED_HOSTS = {"localhost", "127.0.0.1", "[::1]", "testserver"}
 
 
+def asset_url(name: str) -> str:
+    """URL of a file in static/ that changes when the file does.
+
+    Without this a browser can go on using its saved copy of a stylesheet or script after an update.
+    """
+    return f"/static/{name}?v={(HERE / 'static' / name).stat().st_mtime_ns}"
+
+
 # ------------------------------------------------------------------ app factory
 def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
     @asynccontextmanager
@@ -48,6 +56,7 @@ def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
     templates.env.filters["duration"] = fmt_duration
     templates.env.filters["filesize"] = fmt_size
     templates.env.filters["hm"] = fmt_hm
+    templates.env.globals["asset"] = asset_url
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 
     # --- security: local-only, same-origin ----------------------------------------------
