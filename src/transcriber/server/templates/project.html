@@ -6,6 +6,7 @@
 <div class="head">
   <div class="grow"><h1>{{ project.name }}</h1><div class="sub">{{ project.description }}</div></div>
   <a class="btn" href="/projects/{{ project.id }}/transcripts"><svg class="i"><use href="#i-doc"/></svg>Transcripts</a>
+  <a class="btn" href="/projects/{{ project.id }}/codebook"><svg class="i"><use href="#i-tag"/></svg>Codebook</a>
   {% if not project.archived %}{{ pin_button('projects', project.id, project.pinned, label=true) }}{% endif %}
   <button type="button" class="btn sm ghost" x-data x-on:click="$store.app.setArchived('{{ project.id }}', {{ 'false' if project.archived else 'true' }})"><svg class="i"><use href="#i-archive"/></svg>{{ 'Unarchive' if project.archived else 'Archive' }}</button>
   <form method="post" action="/projects/{{ project.id }}/delete" x-data

@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Codebook · {{ project.name }} · Transcriber{% endblock %}
+{% block scripts %}<script src="{{ asset('codebook.js') }}"></script>{% endblock %}
+{% block wrapclass %} wide{% endblock %}
+{% block content %}
+<div x-data="codebook('{{ project.id }}')" x-init="load()" x-on:keydown.escape.window="closeDialogs()">
+  <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <span>Codebook</span></div>
+  <div class="head">
+    <div class="grow"><h1>Codebook</h1><div class="sub">The codes and subcodes used in {{ project.name }}.</div></div>
+    <input type="file" accept=".qdc,.csv,.xml" hidden x-ref="file" x-on:change="pickFile($event)">
+    <button class="btn" x-on:click="$refs.file.click()"><svg class="i"><use href="#i-up"/></svg>Import</button>
+    <div class="menu" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape="open = false">
+      <button type="button" class="btn" aria-haspopup="true" x-bind:aria-expanded="open" x-on:click="open = !open"><svg class="i"><use href="#i-down"/></svg>Export</button>
+      <div class="menu-list" x-show="open" x-cloak x-on:click="open = false">
+        <a href="/projects/{{ project.id }}/codebook.qdc">QDC (REFI-QDA codebook)</a>
+        <a href="/projects/{{ project.id }}/codebook.csv">CSV</a>
+        <a href="/projects/{{ project.id }}/codebook.docx">DOCX</a>
+      </div>
+    </div>
+    <div class="menu" x-data="{ open: false }" x-show="others.length" x-cloak x-on:click.outside="open = false" x-on:keydown.escape="open = false">
+      <button type="button" class="btn" aria-haspopup="true" x-bind:aria-expanded="open" x-on:click="open = !open">Copy from project</button>
+      <div class="menu-list" x-show="open" x-cloak x-on:click="open = false">
+        <template x-for="p in others" x-bind:key="p.id">
+          <button type="button" x-on:click="previewCopy(p)" x-text="p.name + ' (' + p.codes + ')'"></button>
+        </template>
+      </div>
+    </div>
+    <button class="btn primary" x-on:click="openNew(null)"><svg class="i"><use href="#i-plus"/></svg>New code</button>
+  </div>
+
+  <div class="card empty" x-show="!loading && !codes.length" x-cloak style="padding: 40px 20px">
+    <h2 style="margin-bottom:6px">No codes yet</h2>
+    <p style="margin:0 0 16px">Create a first code, or import a codebook (.qdc or CSV).</p>
+    <button class="btn primary" x-on:click="openNew(null)">New code</button>
+  </div>
+
+  <div class="cbook" x-show="codes.length" x-cloak>
+    <nav class="card ctree" aria-label="Codes and sets">
+      <template x-for="c in codes" x-bind:key="c.id">
+        <button type="button" class="crow" x-bind:class="{ on: selected === c.id, top: c.depth === 0 }" x-bind:aria-current="selected === c.id"
+                x-bind:style="'padding-left:' + (8 + c.depth * 18) + 'px'" x-on:click="select(c.id)">
+          <span class="cdot" x-bind:style="'background:' + c.shown_color"></span><span class="t" x-text="c.name"></span>
+        </button>
+      </template>
+      <h2>Sets</h2>
+      <template x-for="s in sets" x-bind:key="s.id">
+        <button type="button" class="crow" x-bind:class="{ on: selected === s.id }" x-on:click="select(s.id)">
+          <span class="t" x-text="s.name"></span><span class="n" x-text="s.code_ids.length"></span>
+        </button>
+      </template>
+      <button type="button" class="btn sm ghost" x-on:click="newSet()"><svg class="i"><use href="#i-plus"/></svg>New set</button>
+    </nav>
+
+    <section class="card cdetail" aria-label="Details" x-ref="detail">
+      <p class="muted" x-show="!code && !set">Choose a code on the left to see or change it.</p>
+
+      <template x-if="code">
+        <div>
+          <div class="muted small" x-show="code.depth" x-text="code.path.slice(0, -1).join(' › ') + ' ›'"></div>
+          <label class="field">Name <input type="text" maxlength="100" x-bind:value="code.name" x-on:change="save('name', $event.target)"></label>
+          <div class="field"><span>Color</span>
+            <div class="swatches" role="group" aria-label="Color">
+              <button type="button" class="btn sm" x-show="code.parent_id" x-bind:aria-pressed="!code.color" x-on:click="setColor(null)">
+                <span class="cdot" x-bind:style="'background:' + parentColor"></span>Same as parent</button>
+              <template x-for="(p, i) in palette" x-bind:key="p">
+                <button type="button" class="swatch" x-bind:style="'--c:' + p" x-bind:aria-pressed="code.color === p" x-bind:aria-label="colorName(i)" x-bind:title="colorName(i)" x-on:click="setColor(p)"></button>
+              </template>
+              <input type="color" aria-label="Another color" title="Another color" x-bind:value="code.shown_color" x-on:change="setColor($event.target.value)">
+            </div>
+          </div>
+          <template x-for="f in fields" x-bind:key="f.key">
+            <label class="field"><span x-text="f.label"></span>
+              <textarea rows="2" maxlength="4000" x-bind:placeholder="f.hint" x-bind:value="code[f.key]" x-on:change="save(f.key, $event.target)"></textarea></label>
+          </template>
+          <p class="muted small" x-text="byline(code)"></p>
+          <div class="cactions">
+            <button type="button" class="btn sm" x-on:click="openNew(code.id)"><svg class="i"><use href="#i-plus"/></svg>Add subcode</button>
+            <select aria-label="Move under" x-on:change="move($event.target)">
+              <option value="">Move under…</option>
+              <option value="top" x-show="code.parent_id">(top level)</option>
+              <template x-for="c in movable" x-bind:key="c.id"><option x-bind:value="c.id" x-text="c.path.join(' › ')"></option></template>
+            </select>
+            <select aria-label="Merge into" x-on:change="merge($event.target)">
+              <option value="">Merge into…</option>
+              <template x-for="c in movable" x-bind:key="c.id"><option x-bind:value="c.id" x-text="c.path.join(' › ')"></option></template>
+            </select>
+            <button type="button" class="btn sm ghost danger" x-on:click="remove()">Delete code</button>
+          </div>
+        </div>
+      </template>
+
+      <template x-if="set">
+        <div>
+          <label class="field">Set name <input type="text" maxlength="100" x-bind:value="set.name" x-on:change="saveSet({ name: $event.target.value }, $event.target)"></label>
+          <p class="muted small">A set can mix codes from different parents. You will be able to filter by it while coding.</p>
+          <div class="setcodes">
+            <template x-for="c in codes" x-bind:key="c.id">
+              <label x-bind:style="'padding-left:' + (c.depth * 18) + 'px'">
+                <input type="checkbox" x-bind:checked="set.code_ids.includes(c.id)" x-on:change="toggleInSet(c.id, $event.target.checked)">
+                <span class="cdot" x-bind:style="'background:' + c.shown_color"></span><span x-text="c.name"></span></label>
+            </template>
+          </div>
+          <div class="cactions"><button type="button" class="btn sm ghost danger" x-on:click="removeSet()">Delete set</button></div>
+        </div>
+      </template>
+    </section>
+  </div>
+
+  <div class="scrim" x-show="adding" x-cloak x-on:click.self="adding = null" role="dialog" aria-modal="true" aria-labelledby="new-code-title">
+    <form class="modal small" x-on:submit.prevent="create()">
+      <h2 id="new-code-title">New code</h2>
+      <label class="field" style="margin-top:14px">Name <input type="text" id="new-code-name" maxlength="100" required x-bind:value="adding ? adding.name : ''" x-on:input="adding.name = $event.target.value"></label>
+      <label class="field" style="margin-top:12px">Inside
+        <select x-on:change="adding.parent = $event.target.value">
+          <option value="" x-bind:selected="adding && !adding.parent">(top level)</option>
+          <template x-for="c in codes" x-bind:key="c.id"><option x-bind:value="c.id" x-bind:selected="adding && adding.parent === c.id" x-text="c.path.join(' › ')"></option></template>
+        </select></label>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px">
+        <button type="button" class="btn" x-on:click="adding = null">Cancel</button>
+        <button class="btn primary">Create code</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="scrim" x-show="preview" x-cloak x-on:click.self="preview = null" role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <div class="modal small">
+      <h2 id="import-title">Import codes</h2>
+      <p class="muted small" x-text="preview && preview.from"></p>
+      <p x-text="preview && summary(preview.report)"></p>
+      <ul class="plist" x-show="preview && preview.report.added.length">
+        <template x-for="name in (preview ? preview.report.added.slice(0, 40) : [])" x-bind:key="name"><li x-text="name"></li></template>
+        <li x-show="preview && preview.report.added.length > 40" x-text="preview && 'and ' + (preview.report.added.length - 40) + ' more'"></li>
+      </ul>
+      <p class="muted small">Text you have already written for a code is never replaced.</p>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px">
+        <button type="button" class="btn" x-on:click="preview = null">Cancel</button>
+        <button type="button" class="btn primary" x-on:click="confirmImport()">Import</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

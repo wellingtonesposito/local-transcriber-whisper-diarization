@@ -115,6 +115,20 @@ new or changed words get times estimated from their neighbours.
 > **Your original transcript is never modified.** Your changes are stored in a separate copy (`revision.json`), so you can
 > always export either version.
 
+### Codebook
+
+Each project has a **Codebook** (in the sidebar under the project): codes and subcodes, each with a definition, when to
+include and exclude it, an example and a memo. Only the name is required. A parent's color is used by its subcodes unless
+one is given its own. **Sets** group codes from different parents. You can move, merge and delete codes; deleting one
+moves its subcodes up a level.
+
+**Import** reads a REFI-QDA codebook (`.qdc`, the exchange format many qualitative tools use) or a CSV whose first row
+names the columns: `code` (write subcodes as `Parent > Child`), and optionally `color`, `definition`, `include_when`,
+`exclude_when`, `example`, `memo`, `sets`. You see what will change before anything is added, and text you have written is
+never replaced. **Export** writes `.qdc`, CSV or a printable DOCX. **Copy from project** brings in another project's codes.
+
+Set **Your name** on the Setup page; it is recorded on the codes you create.
+
 ### Export formats
 
 | Format | Use it for |

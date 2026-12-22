@@ -2,13 +2,17 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sqlite3
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
+
+from ..core.codebook import Code, Codebook, CodeSet
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
@@ -28,6 +32,21 @@ CREATE TABLE IF NOT EXISTS exports (
     id TEXT PRIMARY KEY, media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
     created_at REAL NOT NULL, version TEXT NOT NULL, formats TEXT NOT NULL, digest TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS codes (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, id TEXT NOT NULL, parent_id TEXT,
+    name TEXT NOT NULL, color TEXT, definition TEXT NOT NULL DEFAULT '', include_when TEXT NOT NULL DEFAULT '',
+    exclude_when TEXT NOT NULL DEFAULT '', example TEXT NOT NULL DEFAULT '', memo TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL, updated_by TEXT NOT NULL DEFAULT '',
+    updated_at REAL NOT NULL, PRIMARY KEY (project_id, id)
+);
+CREATE TABLE IF NOT EXISTS code_sets (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, id TEXT NOT NULL, name TEXT NOT NULL,
+    created_by TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL, PRIMARY KEY (project_id, id)
+);
+CREATE TABLE IF NOT EXISTS code_set_members (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, set_id TEXT NOT NULL, code_id TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (project_id, set_id, code_id)
+);
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT, media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
     status TEXT NOT NULL, settings TEXT NOT NULL, created_at REAL NOT NULL,
@@ -39,6 +58,9 @@ CREATE INDEX IF NOT EXISTS idx_exports_media ON exports(media_id);
 """
 
 
+TABLES = re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", SCHEMA)
+CODE_COLUMNS = ("id", "parent_id", "name", "color", "definition", "include_when", "exclude_when", "example",
+                "memo", "created_by", "created_at", "updated_by", "updated_at")
 FLAG = "INTEGER NOT NULL DEFAULT 0"
 NEW_COLUMNS = {
     "projects": (("pinned", FLAG), ("archived", FLAG)),
@@ -75,19 +97,20 @@ class DB:
         with self._lock:
             self._c.execute("PRAGMA journal_mode=WAL")
             self._c.execute("PRAGMA foreign_keys=ON")
-            self._c.executescript(SCHEMA)
             self._migrate(path.parent)
 
     def _migrate(self, data_dir: Path) -> None:
-        """Add columns introduced by later releases, backing the data up first."""
-        missing = []
+        """Create or update the layout, backing the data up before any change to an existing database."""
+        had = {r["name"] for r in self._c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        missing = []  # columns introduced by later releases
         for table, columns in NEW_COLUMNS.items():
-            have = {r["name"] for r in self._c.execute(f"PRAGMA table_info({table})")}
-            missing += [(table, name, ddl) for name, ddl in columns if name not in have]
-        if not missing:
-            return
-        if self._c.execute("SELECT COUNT(*) FROM media").fetchone()[0]:
+            if table in had:
+                have = {r["name"] for r in self._c.execute(f"PRAGMA table_info({table})")}
+                missing += [(table, name, ddl) for name, ddl in columns if name not in have]
+        outdated = bool(missing) or not set(TABLES) <= had
+        if outdated and "media" in had and self._c.execute("SELECT COUNT(*) FROM media").fetchone()[0]:
             backup(data_dir, self._c)
+        self._c.executescript(SCHEMA)
         for table, name, ddl in missing:
             self._c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
         self._c.commit()
@@ -116,7 +139,8 @@ class DB:
     def list_projects(self) -> list[dict]:
         rows = self._q("""SELECT p.*, (SELECT COUNT(*) FROM media m WHERE m.project_id=p.id) AS n_files,
                           (SELECT COUNT(*) FROM media m WHERE m.project_id=p.id AND m.status='done') AS n_done,
-                          (SELECT COALESCE(SUM(duration), 0) FROM media m WHERE m.project_id=p.id) AS total_duration
+                          (SELECT COALESCE(SUM(duration), 0) FROM media m WHERE m.project_id=p.id) AS total_duration,
+                          (SELECT COUNT(*) FROM codes c WHERE c.project_id=p.id) AS n_codes
                           FROM projects p ORDER BY created_at DESC""")
         return [self._project(r) for r in rows]
 
@@ -152,6 +176,35 @@ class DB:
 
     def delete_media(self, mid: str) -> None:
         self._x("DELETE FROM media WHERE id=?", (mid,))
+
+    # codebook --------------------------------------------------------------------------
+    def load_codebook(self, pid: str) -> Codebook:
+        with self._lock:
+            codes = [Code(**{k: r[k] for k in CODE_COLUMNS}) for r in self._q("SELECT * FROM codes WHERE project_id=?", (pid,))]
+            members: dict[str, list[str]] = {}
+            for r in self._q("SELECT set_id, code_id FROM code_set_members WHERE project_id=? ORDER BY position", (pid,)):
+                members.setdefault(r["set_id"], []).append(r["code_id"])
+            sets = [CodeSet(r["id"], r["name"], members.get(r["id"], []), r["created_by"], r["created_at"])
+                    for r in self._q("SELECT * FROM code_sets WHERE project_id=? ORDER BY created_at", (pid,))]
+        return Codebook(codes, sets)
+
+    @contextmanager
+    def editing_codebook(self, pid: str) -> Iterator[Codebook]:
+        """Change a codebook: it is saved, all at once, only if the block finishes without an error."""
+        with self._lock:
+            book = self.load_codebook(pid)
+            yield book
+            columns = ",".join(("project_id", *CODE_COLUMNS))
+            marks = ",".join("?" * (len(CODE_COLUMNS) + 1))
+            with self._c:  # one transaction
+                for table in ("code_set_members", "code_sets", "codes"):
+                    self._c.execute(f"DELETE FROM {table} WHERE project_id=?", (pid,))
+                self._c.executemany(f"INSERT INTO codes({columns}) VALUES ({marks})",
+                                    [(pid, *(getattr(c, k) for k in CODE_COLUMNS)) for c in book.codes])
+                self._c.executemany("INSERT INTO code_sets(project_id,id,name,created_by,created_at) VALUES (?,?,?,?,?)",
+                                    [(pid, s.id, s.name, s.created_by, s.created_at) for s in book.sets])
+                self._c.executemany("INSERT INTO code_set_members(project_id,set_id,code_id,position) VALUES (?,?,?,?)",
+                                    [(pid, s.id, c, n) for s in book.sets for n, c in enumerate(s.code_ids)])
 
     # sidebar shortcuts ------------------------------------------------------------------
     def _transcripts_where(self, condition: str, order: str, limit: int = -1) -> list[dict]:

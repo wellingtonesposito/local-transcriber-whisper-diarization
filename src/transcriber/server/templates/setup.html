@@ -56,6 +56,19 @@
     <span class="pill {{ 'done' if (has_token and info.pyannote) else ('failed' if not info.pyannote else 'queued') }}" x-text="has ? 'Token saved' : 'Action needed'">{{ 'Token saved' if has_token else 'Action needed' }}</span>
   </div>
 
+  <div class="card step" x-data="nameForm({{ user_name | tojson | forceescape }})">
+    <span class="mk"><svg class="i"><use href="#i-tag"/></svg></span>
+    <div>
+      <h3>Your name</h3>
+      <p>Recorded on the codes you create, so colleagues can tell who added what.</p>
+      <form class="tokenrow" x-on:submit.prevent="save()">
+        <input type="text" maxlength="60" x-model="name" aria-label="Your name">
+        <button class="btn">Save name</button>
+      </form>
+    </div>
+    <span></span>
+  </div>
+
   <div class="card step">
     <span class="mk"><svg class="i"><use href="#i-folder"/></svg></span>
     <div><h3>Data folder</h3><p class="num">{{ data_dir }}</p></div>

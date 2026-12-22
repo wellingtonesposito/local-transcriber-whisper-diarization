@@ -1,6 +1,8 @@
 """Paths and secrets. Everything lives under one data directory (default ~/Transcriber)."""
 from __future__ import annotations
 
+import getpass
+import json
 import os
 from pathlib import Path
 
@@ -20,6 +22,28 @@ def project_dir(project_id: str) -> Path:
 
 def media_dir(project_id: str, media_id: str) -> Path:
     return project_dir(project_id) / "media" / media_id
+
+
+def _profile_file() -> Path:
+    return data_dir() / "profile.json"
+
+
+def get_user_name() -> str:
+    """The name recorded on codes (and later memos), set on the Setup page. Defaults to the account name."""
+    try:
+        name = str(json.loads(_profile_file().read_text(encoding="utf-8")).get("name") or "").strip()
+    except (OSError, ValueError, AttributeError):
+        name = ""
+    if name:
+        return name
+    try:
+        return getpass.getuser()
+    except (OSError, KeyError):
+        return "me"
+
+
+def save_user_name(name: str) -> None:
+    _profile_file().write_text(json.dumps({"name": " ".join(name.split())[:60]}), encoding="utf-8")
 
 
 def _token_file() -> Path:

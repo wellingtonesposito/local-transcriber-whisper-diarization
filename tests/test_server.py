@@ -1,5 +1,6 @@
 import io
 import re
+import sqlite3
 import threading
 import time
 import zipfile
@@ -466,7 +467,7 @@ def test_pages_and_fragments_are_well_formed_html(client, video):
     client.get(f"/media/{mid}/export/txt")
     urls = ["/", f"/projects/{pid}", f"/projects/{pid}/files", f"/projects/{pid}/transcripts",
             f"/projects/{pid}/transcripts/list", f"/media/{mid}", f"/media/{mid}/text", "/setup", "/projects/does-not-exist",
-            "/archived", "/nav/work"]
+            "/archived", "/nav/work", f"/projects/{pid}/codebook"]
     for url in urls:
         html = client.get(url).text
         assert _TagBalance(html).errors == [], (url, _TagBalance(html).errors)
@@ -686,3 +687,62 @@ def test_stylesheets_and_scripts_get_a_new_url_when_they_change(client, video):
         for link in links:
             assert re.fullmatch(r"/static/[\w./-]+\?v=\d+", link), (url, link)
             assert client.get(link).status_code == 200, link
+
+
+def test_codebook_api_import_and_export(client, video):
+    pid, _ = transcribed(client, video)
+    base = f"/api/projects/{pid}"
+    assert client.put("/api/setup/name", json={"name": "  Ana  "}).json() == {"name": "Ana"}
+    top = client.post(f"{base}/codes", json={"name": "Barriers"}).json()
+    sub = client.post(f"{base}/codes", json={"name": "Time", "parent_id": top["result"]}).json()
+    assert [(c["name"], c["depth"], c["created_by"]) for c in sub["codes"]] == [("Barriers", 0, "Ana"), ("Time", 1, "Ana")]
+    assert sub["codes"][1]["shown_color"] == sub["codes"][0]["color"]
+    d = client.patch(f"{base}/codes/{sub['result']}", json={"definition": "No time.", "parent_id": None}).json()
+    assert [c["depth"] for c in d["codes"]] == [0, 0]
+    assert client.post(f"{base}/codes", json={"name": "barriers"}).status_code == 400
+    assert client.patch(f"{base}/codes/nope", json={"name": "x"}).status_code == 400
+    s = client.post(f"{base}/sets", json={"name": "Mine", "code_ids": [sub["result"]]}).json()
+    assert s["sets"][0]["code_ids"] == [sub["result"]]
+    assert client.post(f"{base}/sets", json={"name": "Bad", "code_ids": ["nope"]}).status_code == 400
+    assert len(client.get(f"{base}/codebook").json()["sets"]) == 1  # the failed change was not saved
+
+    qdc = client.get(f"/projects/{pid}/codebook.qdc")
+    assert qdc.status_code == 200 and "attachment" in qdc.headers["content-disposition"]
+    assert client.get(f"/projects/{pid}/codebook.docx").status_code == 200
+
+    other = new_project(client, "Study B")
+    url = f"/api/projects/{other}/codebook/import"
+    preview = client.post(url, params={"kind": "qdc"}, content=qdc.content).json()
+    assert len(preview["result"]["added"]) == 2
+    assert client.get(f"/api/projects/{other}/codebook").json()["codes"] == []  # a preview changes nothing
+    done = client.post(url, params={"kind": "qdc", "apply": 1}, content=qdc.content).json()
+    assert len(done["codes"]) == 2 and done["sets"][0]["name"] == "Mine"
+    assert client.post(url, params={"kind": "qdc"}, content=b"junk").status_code == 400
+    assert client.post(url, params={"kind": "exe"}, content=b"junk").status_code == 415
+    assert client.post(url, params={"kind": "csv"}, content=b"x" * (3 * 1024 * 1024)).status_code == 413
+
+    third = new_project(client, "Study C")
+    copied = client.post(f"/api/projects/{third}/codebook/copy", json={"from": pid, "apply": True}).json()
+    assert len(copied["codes"]) == 2 and {o["name"] for o in copied["others"]} == {"Study A", "Study B"}
+
+    d = client.delete(f"{base}/codes/{top['result']}").json()
+    assert [c["name"] for c in d["codes"]] == ["Time"]
+    client.post(f"/projects/{pid}/delete")
+    assert client.app.state.db.load_codebook(pid).codes == []
+    assert client.get(f"/api/projects/{pid}/codebook").status_code == 404
+
+
+def test_new_tables_are_backed_up_before_they_are_added(tmp_path):
+    from transcriber.server.db import DB
+    db = DB(tmp_path / "app.db")
+    p = db.create_project("Study")
+    db.create_media("m1", p["id"], "a.wav", ".wav")
+    db._c.executescript("DROP TABLE code_set_members; DROP TABLE code_sets; DROP TABLE codes;")
+    db._c.commit()
+    db._c.close()
+    assert not (tmp_path / "backups").exists()
+    DB(tmp_path / "app.db")
+    copies = list((tmp_path / "backups").glob("*/app.db"))
+    assert len(copies) == 1
+    tables = {r[0] for r in sqlite3.connect(copies[0]).execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "media" in tables and "codes" not in tables

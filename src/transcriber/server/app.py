@@ -17,7 +17,7 @@ from fastapi.templating import Jinja2Templates
 from .. import __version__, config
 from ..core import audio, device
 from ..exporters import get_exporters
-from . import routes_library, routes_review
+from . import routes_codes, routes_library, routes_review
 from .db import DB, new_id
 from .events import EventBus
 from .helpers import (LANGUAGES, MEDIA_EXTS, MODEL_SIZES, VIDEO_EXTS, clean_settings, export_options, fmt_duration,
@@ -137,7 +137,7 @@ def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
         except Exception:
             pass
         return {"info": info, "ffmpeg": ffmpeg, "has_token": config.has_hf_token(), "diar_cached": cached,
-                "data_dir": str(config.data_dir())}
+                "data_dir": str(config.data_dir()), "user_name": config.get_user_name()}
 
     # --- JSON API: setup ---------------------------------------------------------------------
     @app.post("/api/setup/token")
@@ -286,4 +286,5 @@ def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
 
     routes_review.register(web)
     routes_library.register(web)
+    routes_codes.register(web)
     return app

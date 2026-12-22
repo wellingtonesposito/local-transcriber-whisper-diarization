@@ -278,6 +278,14 @@
       },
     }));
 
+    Alpine.data("nameForm", (initial) => ({
+      name: initial,
+      async save() {
+        try { this.name = (await api("PUT", "/api/setup/name", { name: this.name })).name; toast("Name saved."); }
+        catch (e) { toast(e.message); }
+      },
+    }));
+
     Alpine.data("tokenForm", (has) => ({
       has, token: "", msg: "", ok: false, busy: false,
       async save() {
