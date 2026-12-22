@@ -99,17 +99,22 @@ def test_full_flow_edit_and_export(client, video):
 
     assert client.put(f"/api/media/{mid}/speakers", json={"SPEAKER_00": "Researcher"}).status_code == 200
     r = client.put(f"/api/media/{mid}/segments/1", json={"text": "Hi, um, friend."})
-    assert r.json()["edited"] is True
+    assert r.json()["rows"][1]["edited"] is True and r.json()["can_undo"] is True
 
     vtt = client.get(f"/media/{mid}/export/vtt").text
     assert "Researcher: Hello there." in vtt and "SPEAKER_01: Hi, um, friend." in vtt
-    clean = client.get(f"/media/{mid}/export/txt", params={"cleanup": "clean", "timestamps": 0})
-    assert "SPEAKER_01: Hi, friend." in clean.text and "[" not in clean.text
-    assert 'filename="interview one.txt"' in clean.headers["content-disposition"]
+    plain = client.get(f"/media/{mid}/export/txt", params={"timestamps": 0})
+    assert "SPEAKER_01: Hi, um, friend." in plain.text and "[" not in plain.text
+    assert 'filename="interview one.txt"' in plain.headers["content-disposition"]
 
-    # review rows reflect edits and the verbatim/clean toggle
-    rows = client.get(f"/api/media/{mid}/transcript", params={"cleanup": "clean"}).json()["rows"]
-    assert rows[1]["text"] == "Hi, friend." and rows[1]["raw"] == "Hi, um, friend." and rows[1]["edited"]
+    # "original" is exactly what the transcriber produced: no corrections, no speaker names
+    original = client.get(f"/media/{mid}/export/txt", params={"version": "original"})
+    assert "SPEAKER_00: Hello there." in original.text and "SPEAKER_01: Um, Hi." in original.text
+    assert "Researcher" not in original.text and "friend" not in original.text
+    assert 'filename="interview one_original.txt"' in original.headers["content-disposition"]
+    rows = client.get(f"/api/media/{mid}/transcript", params={"version": "original"}).json()["rows"]
+    assert rows[1]["text"] == "Um, Hi." and not rows[1]["edited"]
+    assert client.get(f"/media/{mid}/export/txt", params={"version": "clean"}).status_code == 400
 
     # remove then restore a segment
     client.put(f"/api/media/{mid}/segments/0", json={"deleted": True})
@@ -270,7 +275,8 @@ def test_transcripts_screen_lists_review_state_and_exports(client, video):
     html = page.text
     assert "To review" in html and "interview one.mp4" in html and "No edits yet" in html
     assert f'nav-item sub on" href="/projects/{pid}/transcripts"' in html
-    assert "Export transcripts" in html and "NVivo" in html and "Export all" in html
+    assert "Export transcripts" in html and "Export all" in html and "DOCX (table)" in html
+    assert not any(name in html for name in ("NVivo", "ATLAS", "MAXQDA", "Dedoose"))  # formats are listed by file type
 
     # a correction or a speaker rename moves it to "In review"; marking it done moves it to "Reviewed"
     client.put(f"/api/media/{mid}/speakers", json={"SPEAKER_00": "Researcher"})
@@ -350,15 +356,16 @@ def test_review_rows_carry_word_timings_for_highlighting(client, video):
     pid, mid = transcribed(client, video)
     rows = client.get(f"/api/media/{mid}/transcript").json()["rows"]
     assert rows[0]["words"] == [["Hello", 0.0, 0.5], ["there.", 0.5, 1.0]]
-    # words stay the originally transcribed ones, even after an edit or in the clean view
-    client.put(f"/api/media/{mid}/segments/1", json={"text": "Hi, friend."})
-    rows = client.get(f"/api/media/{mid}/transcript", params={"cleanup": "clean"}).json()["rows"]
-    assert rows[1]["text"] == "Hi, friend." and [w[0] for w in rows[1]["words"]] == ["Um,", "Hi."]
+    # after an edit there is still one timed word per word of text
+    client.put(f"/api/media/{mid}/segments/1", json={"text": "Um, Hi, friend."})
+    rows = client.get(f"/api/media/{mid}/transcript").json()["rows"]
+    assert [w[0] for w in rows[1]["words"]] == ["Um,", "Hi,", "friend."]
+    assert rows[1]["words"][0][1:] == [1.4, 1.5]  # the unchanged word keeps its exact time
 
 
 def test_export_options_merge_turns_parsing():
     from transcriber.server.app import export_options
-    assert export_options({}).merge_turns is None
+    assert export_options({}).merge_turns is True  # grouping by speaker is the default
     assert export_options({"merge_turns": "1"}).merge_turns is True
     assert export_options({"merge_turns": "0"}).merge_turns is False
 
@@ -495,3 +502,71 @@ def test_new_project_shows_defaults_and_jobs_use_them(client, video):
     job = client.app.state.db._q("select settings from jobs order by id desc limit 1")[0]
     used = json.loads(job["settings"])
     assert used["model_size"] == "turbo" and used["num_speakers"] == 2 and used["diarize"] is True
+
+
+def test_review_tools_api(client, video):
+    pid, mid = transcribed(client, video)
+    url = f"/api/media/{mid}"
+    # give the second word of the first excerpt to a new speaker
+    d = client.post(f"{url}/assign", json={"start_id": 0, "start_word": 1, "end_id": 0, "end_word": 1, "speaker": "new"}).json()
+    assert [r["text"] for r in d["rows"]] == ["Hello", "there.", "Um, Hi."]
+    assert d["rows"][1]["speaker"] == "SPEAKER_02" and d["speakers"][-1]["id"] == "SPEAKER_02"
+
+    d = client.post(f"{url}/segments", json={"speaker": "SPEAKER_01", "start": 1.2, "text": "Pardon?", "after_id": d["rows"][1]["id"]}).json()
+    added = next(r for r in d["rows"] if r["added"])
+    assert added["id"] == d["result"] and added["text"] == "Pardon?" and len(added["words"]) == 1
+
+    d = client.post(f"{url}/replace", json={"find": "hi", "replace": "Hey"}).json()
+    assert d["result"] == 1 and d["rows"][-1]["text"] == "Um, Hey."
+    d = client.post(f"{url}/undo").json()
+    assert d["rows"][-1]["text"] == "Um, Hi."
+
+    assert client.post(f"{url}/replace", json={"find": " "}).status_code == 400
+    assert client.post(f"{url}/assign", json={"start_id": 999}).status_code == 400
+    assert client.put(f"{url}/segments/999", json={"text": "x"}).status_code == 400
+
+    # the original never changes
+    rows = client.get(f"{url}/transcript", params={"version": "original"}).json()["rows"]
+    assert [r["text"] for r in rows] == ["Hello there.", "Um, Hi."]
+
+    # "stopped here" marker: one per transcript, cleared by marking as reviewed
+    assert client.put(f"{url}/bookmark", json={"id": 12345}).status_code == 404
+    assert client.put(f"{url}/bookmark", json={"id": added["id"]}).json() == {"bookmark": added["id"]}
+    assert client.get(f"{url}/transcript").json()["bookmark"] == added["id"]
+    client.put(f"{url}/reviewed", json={"reviewed": True})
+    assert client.get(f"{url}/transcript").json()["bookmark"] is None
+
+
+def test_upgrade_backs_up_existing_data(tmp_path):
+    import sqlite3
+
+    from transcriber.server.db import DB
+
+    data = tmp_path / "data"
+    data.mkdir()
+    old = sqlite3.connect(data / "app.db")
+    old.executescript("""
+        CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT DEFAULT '', settings TEXT DEFAULT '{}', created_at REAL NOT NULL);
+        CREATE TABLE media (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, filename TEXT NOT NULL, ext TEXT NOT NULL, size INTEGER DEFAULT 0, duration REAL,
+            status TEXT NOT NULL DEFAULT 'uploaded', stage TEXT DEFAULT '', progress REAL DEFAULT 0, message TEXT DEFAULT '', error TEXT DEFAULT '', created_at REAL NOT NULL,
+            reviewed INTEGER NOT NULL DEFAULT 0, summary TEXT NOT NULL DEFAULT '');
+        INSERT INTO projects VALUES ('p1', 'Old', '', '{}', 1);
+        INSERT INTO media (id, project_id, filename, ext, status, created_at) VALUES ('m1', 'p1', 'a.wav', '.wav', 'done', 1);
+    """)
+    old.commit()
+    old.close()
+    media = data / "projects" / "p1" / "media" / "m1"
+    media.mkdir(parents=True)
+    (media / "edits.json").write_text('{"segments": {}}')
+    (media / "original.wav").write_bytes(b"audio")
+
+    db = DB(data / "app.db")
+    row = db.get_media("m1")
+    assert row["pinned"] == 0 and row["bookmark"] is None and db.get_project("p1")["archived"] == 0
+    (saved,) = (data / "backups").iterdir()
+    assert (saved / "projects" / "p1" / "media" / "m1" / "edits.json").exists()
+    assert not (saved / "projects" / "p1" / "media" / "m1" / "original.wav").exists()  # recordings are not copied
+    copy = sqlite3.connect(saved / "app.db")
+    assert "pinned" not in [r[1] for r in copy.execute("PRAGMA table_info(media)")]  # taken before the upgrade
+    DB(data / "app.db")
+    assert len(list((data / "backups").iterdir())) == 1  # no backup when nothing changes

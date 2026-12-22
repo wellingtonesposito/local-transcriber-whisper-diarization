@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ media.filename }} · Transcriber{% endblock %}
+{% block scripts %}<script src="/static/review.js"></script>{% endblock %}
 {% block mainclass %} has-player{% endblock %}
 {% block wrapclass %} wide{% endblock %}
 {% block content %}
@@ -7,9 +8,9 @@
   <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <a href="/projects/{{ project.id }}/transcripts">Transcripts</a> / <span>{{ media.filename }}</span></div>
   <div class="head">
     <div class="grow"><h1>{{ media.filename }}</h1></div>
-    <div class="seg-ctl" role="group" aria-label="Text version">
-      <button x-bind:class="{ on: $store.exp.cleanup === 'verbatim' }" x-on:click="$store.exp.set('cleanup', 'verbatim')">Verbatim</button>
-      <button x-bind:class="{ on: $store.exp.cleanup === 'clean' }" x-on:click="$store.exp.set('cleanup', 'clean')">Clean</button>
+    <div class="seg-ctl" role="group" aria-label="Version">
+      <button x-bind:class="{ on: $store.exp.version === 'original' }" x-on:click="$store.exp.version = 'original'">Original</button>
+      <button x-bind:class="{ on: $store.exp.version === 'revised' }" x-on:click="$store.exp.version = 'revised'">Revised</button>
     </div>
     <button class="btn" x-bind:class="{ ok: reviewed }" x-on:click="toggleReviewed()" x-bind:aria-pressed="reviewed">
       <svg class="i" x-show="reviewed" x-cloak><use href="#i-check"/></svg><span x-text="reviewed ? 'Reviewed' : 'Mark as reviewed'">Mark as reviewed</span></button>
@@ -51,7 +52,7 @@
     <section class="card tx" aria-label="Transcript">
       <div class="empty" x-show="loading">Loading transcript…</div>
       <div class="empty" x-show="!loading && !turns.length" x-cloak>This transcript is empty. No speech was detected.</div>
-      <p class="muted small hint" x-show="!loading && turns.length && !editable" x-cloak>Clean view is a read-only preview of what a clean-verbatim export contains. Switch to Verbatim to edit.</p>
+      <p class="muted small hint" x-show="!loading && turns.length && !editable" x-cloak>This is the original transcription, exactly as produced. It is read-only; switch to Revised to make changes.</p>
       <p class="muted small hint" x-show="!loading && turns.length && editable" x-cloak>Click any word to play from it. Double-click a word, or press Edit, to correct the text.</p>
       <template x-for="t in turns" x-bind:key="t.id">
         <article class="line" x-bind:id="'turn-' + t.id" x-bind:class="{ active: t.id === activeTurn, editing: t.id === editing }">

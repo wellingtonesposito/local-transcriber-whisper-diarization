@@ -111,8 +111,13 @@ def test_merge_turns_option_joins_consecutive_same_speaker_lines():
     assert "[00:00:00.0] A: First part. Second part." in merged and merged.count("A:") == 1
     split = render("txt", t, None, ExportOptions(merge_turns=False))[0].decode()
     assert split.count("A:") == 2
-    # captions and CSV always keep timed cues, whatever the option says
-    assert render("vtt", t, None, ExportOptions(merge_turns=True))[0].decode().count("A: ") == 2
+    # captions group too: one cue runs until the other speaker starts
+    vtt = render("vtt", t, None, ExportOptions(merge_turns=True))[0].decode()
+    assert "00:00:00.000 --> 00:00:06.000\nA: First part. Second part." in vtt and vtt.count("A: ") == 1
+    srt = render("srt", t, None, ExportOptions(merge_turns=True))[0].decode()
+    assert srt.count("A: ") == 1 and "B: Reply." in srt
+    assert render("vtt", t, None, ExportOptions(merge_turns=False))[0].decode().count("A: ") == 2
+    # CSV stays one row per excerpt, whatever the option says
     assert render("csv", t, None, ExportOptions(merge_turns=True))[0].decode().count(",A,") == 2
 
 

@@ -8,6 +8,7 @@ import time
 
 from ..config import media_dir
 from .db import DB
+from .documents import set_aside_revision
 from .events import EventBus
 from .summary import transcript_summary
 
@@ -120,8 +121,9 @@ class JobManager:
             return
         if status == "done":
             self.db.update_job(job["id"], status="done", finished_at=time.time())
+            set_aside_revision(self.db.get_media(mid))  # old corrections don't apply to a new transcription
             self.db.update_media(mid, status="done", stage="", progress=1.0, message="", error="",
-                                 reviewed=0, summary=self._summary(job))
+                                 reviewed=0, bookmark=None, summary=self._summary(job))
         elif status == "cancelled":
             self.db.update_job(job["id"], status="cancelled", finished_at=time.time())
             self.db.update_media(mid, status="cancelled", stage="", progress=0, message="Cancelled")

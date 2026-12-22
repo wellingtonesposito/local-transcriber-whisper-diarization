@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 import threading
 import time
@@ -12,14 +13,20 @@ from typing import Any
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT DEFAULT '',
-    settings TEXT DEFAULT '{}', created_at REAL NOT NULL
+    settings TEXT DEFAULT '{}', created_at REAL NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS media (
     id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     filename TEXT NOT NULL, ext TEXT NOT NULL, size INTEGER DEFAULT 0, duration REAL,
     status TEXT NOT NULL DEFAULT 'uploaded', stage TEXT DEFAULT '', progress REAL DEFAULT 0,
     message TEXT DEFAULT '', error TEXT DEFAULT '', created_at REAL NOT NULL,
-    reviewed INTEGER NOT NULL DEFAULT 0, summary TEXT NOT NULL DEFAULT ''
+    reviewed INTEGER NOT NULL DEFAULT 0, summary TEXT NOT NULL DEFAULT '',
+    pinned INTEGER NOT NULL DEFAULT 0, opened_at REAL, bookmark INTEGER
+);
+CREATE TABLE IF NOT EXISTS exports (
+    id TEXT PRIMARY KEY, media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    created_at REAL NOT NULL, version TEXT NOT NULL, formats TEXT NOT NULL, digest TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT, media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
@@ -28,7 +35,31 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 CREATE INDEX IF NOT EXISTS idx_media_project ON media(project_id);
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
+CREATE INDEX IF NOT EXISTS idx_exports_media ON exports(media_id);
 """
+
+
+FLAG = "INTEGER NOT NULL DEFAULT 0"
+NEW_COLUMNS = {
+    "projects": (("pinned", FLAG), ("archived", FLAG)),
+    "media": (("reviewed", FLAG), ("summary", "TEXT NOT NULL DEFAULT ''"), ("pinned", FLAG),
+              ("opened_at", "REAL"), ("bookmark", "INTEGER")),
+}
+
+
+def backup(data_dir: Path, conn: sqlite3.Connection) -> Path:
+    """Copy the database and every transcript file (not the media) to backups/<date-time>/."""
+    dest = data_dir / "backups" / time.strftime("%Y-%m-%d_%H%M%S")
+    dest.mkdir(parents=True, exist_ok=True, mode=0o700)
+    copy = sqlite3.connect(dest / "app.db")
+    conn.backup(copy)
+    copy.close()
+    for name in ("transcript.json", "edits.json", "revision.json"):
+        for f in data_dir.glob(f"projects/*/media/*/{name}"):
+            target = dest / f.relative_to(data_dir)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, target)
+    return dest
 
 
 def new_id() -> str:
@@ -45,14 +76,20 @@ class DB:
             self._c.execute("PRAGMA journal_mode=WAL")
             self._c.execute("PRAGMA foreign_keys=ON")
             self._c.executescript(SCHEMA)
-            self._migrate()
+            self._migrate(path.parent)
 
-    def _migrate(self) -> None:
-        """Add columns introduced after the first release to databases created by older versions."""
-        cols = {r["name"] for r in self._c.execute("PRAGMA table_info(media)")}
-        for name, ddl in (("reviewed", "INTEGER NOT NULL DEFAULT 0"), ("summary", "TEXT NOT NULL DEFAULT ''")):
-            if name not in cols:
-                self._c.execute(f"ALTER TABLE media ADD COLUMN {name} {ddl}")
+    def _migrate(self, data_dir: Path) -> None:
+        """Add columns introduced by later releases, backing the data up first."""
+        missing = []
+        for table, columns in NEW_COLUMNS.items():
+            have = {r["name"] for r in self._c.execute(f"PRAGMA table_info({table})")}
+            missing += [(table, name, ddl) for name, ddl in columns if name not in have]
+        if not missing:
+            return
+        if self._c.execute("SELECT COUNT(*) FROM media").fetchone()[0]:
+            backup(data_dir, self._c)
+        for table, name, ddl in missing:
+            self._c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
         self._c.commit()
 
     def _q(self, sql: str, args: tuple = ()) -> list[dict]:

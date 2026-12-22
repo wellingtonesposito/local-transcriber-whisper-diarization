@@ -23,6 +23,8 @@
 
   function store(key, value) { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { /* storage unavailable */ } return null; }
 
+  window.Transcriber = { api, toast, store };  // shared with review.js
+
   // ---- live progress -------------------------------------------------------------------
   const STAGES = { prepare: "Preparing audio", transcribe: "Transcribing", diarize: "Identifying speakers", align: "Finishing" };
 
@@ -96,23 +98,23 @@
     });
 
     Alpine.store("exp", {
-      cleanup: "verbatim", timestamps: true, precision: 1, voice: false, merge: true, formats: ["docx_table", "vtt"],
+      version: "revised", timestamps: true, precision: 1, voice: false, merge: true, formats: ["docx_table", "vtt"],
       init() {
         try {
           const d = JSON.parse(store("transcriber.exp") || "{}");
-          for (const k of ["cleanup", "timestamps", "precision", "voice", "merge", "formats"]) if (d[k] !== undefined) this[k] = d[k];
+          for (const k of ["timestamps", "precision", "voice", "merge", "formats"]) if (d[k] !== undefined) this[k] = d[k];
           if (d.speaker_style === "voice") this.voice = true;  // older saved shape
         } catch (e) { /* ignore */ }
       },
       save() {
-        store("transcriber.exp", JSON.stringify({ cleanup: this.cleanup, timestamps: this.timestamps, precision: this.precision, voice: this.voice, merge: this.merge, formats: this.formats }));
+        store("transcriber.exp", JSON.stringify({ timestamps: this.timestamps, precision: this.precision, voice: this.voice, merge: this.merge, formats: this.formats }));
       },
       set(k, v) { this[k] = v; this.save(); },
       has(k) { return this.formats.includes(k); },
       toggle(k) { this.formats = this.has(k) ? this.formats.filter((x) => x !== k) : [...this.formats, k]; this.save(); },
       qs(extra) {
         return new URLSearchParams(Object.assign({
-          cleanup: this.cleanup, timestamps: this.timestamps ? 1 : 0, precision: this.precision, speaker_style: this.voice ? "voice" : "prefix",
+          version: this.version, timestamps: this.timestamps ? 1 : 0, precision: this.precision, speaker_style: this.voice ? "voice" : "prefix",
           merge_turns: this.merge ? 1 : 0,
         }, extra || {})).toString();
       },
@@ -234,223 +236,5 @@
         await api("POST", "/api/setup/token", { token: "" }); this.has = false; this.ok = true; this.msg = "Token removed.";
       },
     }));
-
-    Alpine.data("review", (mid, reviewedInitial) => {
-      // Kept outside Alpine's reactive state: thousands of word timings would make every update expensive.
-      const words = new Map();    // segment id -> [[word, start, end], ...] as transcribed
-      const timing = new Map();   // segment id -> { text, t: [[start, end], ...] } per displayed token
-      const segTurn = new Map();  // segment id -> turn id
-      let curEl = null, raf = 0, lastUserScroll = 0;
-
-      const esc = (x) => x.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-      const tokens = (seg) => seg.text.split(/\s+/).filter(Boolean);
-
-      // Start/end time for each displayed word. Exact when the text still matches the transcribed words;
-      // after an edit or in the Clean view, the words are spread across the sentence by length.
-      function tokenTimes(seg) {
-        const hit = timing.get(seg.id);
-        if (hit && hit.text === seg.text) return hit.t;
-        const toks = tokens(seg), w = words.get(seg.id) || [];
-        let t;
-        if (w.length && w.length === toks.length) {
-          t = w.map((x) => [x[1], x[2]]);
-        } else {
-          const s0 = w.length ? w[0][1] : seg.start, e0 = w.length ? w[w.length - 1][2] : seg.end;
-          const weights = toks.map((x) => x.length + 1), total = weights.reduce((a, b) => a + b, 0) || 1;
-          let acc = 0;
-          t = weights.map((x) => { const a = s0 + ((e0 - s0) * acc) / total; acc += x; return [a, s0 + ((e0 - s0) * acc) / total]; });
-        }
-        timing.set(seg.id, { text: seg.text, t });
-        return t;
-      }
-
-      return {
-        rows: [], turns: [], speakers: [], info: {}, blocks: [],
-        active: -1, activeTurn: -1, editing: null, loading: true, reviewed: !!reviewedInitial,
-        playing: false, cur: 0, total: 0, rate: 1, rates: [0.75, 1, 1.25, 1.5], minRate: 0.25, maxRate: 3,
-        volume: Number.isFinite(parseFloat(store("transcriber.volume"))) ? parseFloat(store("transcriber.volume")) : 1,
-        muted: store("transcriber.muted") === "1",
-        theater: store("transcriber.theater") === "1",
-
-        get editable() { return Alpine.store("exp").cleanup === "verbatim"; },
-        get pct() { return this.total ? Math.min(100, (this.cur / this.total) * 100) : 0; },
-
-        init() {
-          this.$watch("$store.exp.cleanup", () => { this.editing = null; this.load(); });
-          // Don't fight the reader: pause auto-follow for a few seconds after they scroll themselves.
-          const stamp = () => { lastUserScroll = Date.now(); };
-          window.addEventListener("wheel", stamp, { passive: true });
-          window.addEventListener("touchmove", stamp, { passive: true });
-        },
-
-        async load() {
-          try {
-            const d = await api("GET", "/api/media/" + mid + "/transcript?" + Alpine.store("exp").qs());
-            words.clear(); timing.clear();
-            for (const r of d.rows) { words.set(r.id, r.words); delete r.words; }
-            this.rows = d.rows; this.speakers = d.speakers; this.info = d.media;
-            if (!this.total) this.total = d.media.duration || 0;
-            this.buildTurns(); this.buildBlocks();
-          } catch (e) { toast(e.message); }
-          this.loading = false;
-        },
-        // One block per speaker: consecutive segments from the same speaker are shown together.
-        buildTurns() {
-          const turns = []; segTurn.clear();
-          for (const r of this.rows) {
-            const last = turns[turns.length - 1];
-            if (last && last.speaker === r.speaker) last.segs.push(r);
-            else turns.push({ id: r.id, speaker: r.speaker, segs: [r] });
-            segTurn.set(r.id, turns[turns.length - 1].id);
-          }
-          this.turns = turns;
-        },
-        onMeta() {
-          const d = this.$refs.player.duration;
-          if (isFinite(d) && d > 0) { this.total = d; this.buildBlocks(); }
-          this.applyVolume();
-        },
-
-        fmt(t) {
-          t = Math.max(0, Math.floor(t || 0));
-          const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-          const mm = String(m).padStart(h ? 2 : 1, "0"), ss = String(s).padStart(2, "0");
-          return h ? h + ":" + mm + ":" + ss : mm + ":" + ss;
-        },
-        speaker(id) { return this.speakers.find((x) => x.id === id); },
-        name(id) { const s = this.speaker(id); return (s && s.name) || id; },
-        initial(id) { const s = this.speaker(id), i = this.speakers.findIndex((x) => x.id === id); return s && s.name ? s.name.charAt(0).toUpperCase() : String(i + 1); },
-        color(id) { const i = this.speakers.findIndex((x) => x.id === id); return "var(--spk" + ((Math.max(i, 0) % 5) + 1) + ")"; },
-        share(id) {
-          let mine = 0, all = 0;
-          for (const r of this.rows) { if (r.deleted) continue; const d = r.end - r.start; all += d; if (r.speaker === id) mine += d; }
-          return all ? Math.round((mine / all) * 100) : 0;
-        },
-        buildBlocks() {
-          const last = this.rows.length ? this.rows[this.rows.length - 1].end : 0;
-          const T = Math.max(this.total, last);
-          if (!T) { this.blocks = []; return; }
-          let c = 0; const b = [];
-          for (const r of this.rows) {
-            if (r.deleted) continue;
-            if (r.start > c + 0.01) b.push({ flex: r.start - c, spk: null, color: "transparent" });
-            b.push({ flex: Math.max(0.05, r.end - Math.max(r.start, c)), spk: r.speaker, color: this.color(r.speaker) });
-            c = Math.max(c, r.end);
-          }
-          if (T > c) b.push({ flex: T - c, spk: null, color: "transparent" });
-          this.blocks = b;
-        },
-
-        // ---- words ----
-        segHtml(seg) {
-          return tokens(seg).map((t, i) => '<span class="w" id="w-' + seg.id + "-" + i + '" data-i="' + i + '">' + esc(t) + "</span>").join(" ");
-        },
-        wordClick(e, seg) {
-          const el = e.target.closest(".w");
-          if (!el) return;
-          const t = tokenTimes(seg)[Number(el.dataset.i)];
-          if (t) { const p = this.$refs.player; p.currentTime = t[0]; p.play().catch(() => {}); }
-        },
-
-        // ---- playback ----
-        toggle() { const p = this.$refs.player; if (p.paused) p.play().catch(() => {}); else p.pause(); },
-        onPlay() { this.playing = true; cancelAnimationFrame(raf); const loop = () => { this.sync(); if (this.playing) raf = requestAnimationFrame(loop); }; loop(); },
-        onPause() { this.playing = false; cancelAnimationFrame(raf); this.sync(); },
-        seek(r) { const p = this.$refs.player; p.currentTime = r.start; p.play().catch(() => {}); },
-        scrub(e) { const rc = e.currentTarget.getBoundingClientRect(); this.$refs.player.currentTime = Math.max(0, Math.min(1, (e.clientX - rc.left) / rc.width)) * this.total; },
-        nudge(d) { const p = this.$refs.player; p.currentTime = Math.max(0, Math.min(this.total, p.currentTime + d)); },
-        get rateLabel() { return Number(this.rate.toFixed(2)) + "×"; },
-        setRate(r) { this.rate = Math.min(this.maxRate, Math.max(this.minRate, Math.round(r * 100) / 100)); this.$refs.player.playbackRate = this.rate; },
-        stepRate(d) { this.setRate(this.rate + d); },
-
-        // ---- volume ----
-        applyVolume() {
-          const p = this.$refs.player;
-          if (p) { p.volume = Math.max(0, Math.min(1, this.volume)); p.muted = this.muted; }
-          store("transcriber.volume", String(this.volume)); store("transcriber.muted", this.muted ? "1" : "0");
-        },
-        setVolume(v) { this.volume = v; if (v > 0) this.muted = false; this.applyVolume(); },
-        toggleMute() { this.muted = !this.muted; this.applyVolume(); },
-
-        // ---- video: small on the side (default) or "theater" (full width, transcript below) ----
-        toggleTheater() {
-          this.theater = !this.theater;
-          store("transcriber.theater", this.theater ? "1" : "0");
-          // The layout is pure CSS, so the video keeps playing. Re-centre the current word once it has reflowed.
-          this.$nextTick(() => { if (curEl && curEl.isConnected) this.follow(curEl); });
-        },
-        fullscreen() { const v = this.$refs.player; const f = v.requestFullscreen || v.webkitRequestFullscreen; if (f) f.call(v); },
-        // Keep the playing word in the visible part of the page (below the pinned video in theater mode).
-        follow(el) {
-          // In theater mode the video is pinned to the top of the window, so measure from there even if it has
-          // not been scrolled into its pinned position yet.
-          const media = this.theater ? document.querySelector(".media") : null;
-          const top = Math.max(90, media ? media.getBoundingClientRect().height + 16 : 0);
-          const bottom = window.innerHeight - 150;
-          const r = el.getBoundingClientRect();
-          if (r.top < top || r.bottom > bottom) window.scrollBy({ top: r.top - (top + (bottom - top) * 0.4), behavior: "smooth" });
-        },
-
-        async toggleReviewed() {
-          try { const r = await api("PUT", "/api/media/" + mid + "/reviewed", { reviewed: !this.reviewed }); this.reviewed = r.reviewed; }
-          catch (e) { toast(e.message); }
-        },
-        onTime() { this.sync(); },
-
-        // Called every animation frame while playing (and on seeks): playhead, active turn, current word.
-        sync() {
-          const p = this.$refs.player, t = p.currentTime;
-          if (Math.abs(t - this.cur) > 0.03) this.cur = t;
-          let lo = 0, hi = this.rows.length - 1, found = -1;
-          while (lo <= hi) { const mid = (lo + hi) >> 1; if (this.rows[mid].start <= t + 0.05) { found = mid; lo = mid + 1; } else hi = mid - 1; }
-          const row = found >= 0 ? this.rows[found] : null;
-          const id = row ? row.id : -1;
-          if (id !== this.active) { this.active = id; this.activeTurn = segTurn.has(id) ? segTurn.get(id) : -1; }
-          this.highlight(row, t);
-        },
-        highlight(row, t) {
-          let el = null;
-          if (row && !row.deleted && t <= row.end + 0.6) {
-            const tm = tokenTimes(row);
-            let lo = 0, hi = tm.length - 1, j = -1;
-            while (lo <= hi) { const mid = (lo + hi) >> 1; if (tm[mid][0] <= t + 0.03) { j = mid; lo = mid + 1; } else hi = mid - 1; }
-            if (j >= 0) el = document.getElementById("w-" + row.id + "-" + j);
-          }
-          if (el === curEl) return;
-          if (curEl) curEl.classList.remove("now");
-          curEl = el;
-          if (el) {
-            el.classList.add("now");
-            if (this.playing && Date.now() - lastUserScroll > 4000) this.follow(el);
-          }
-        },
-
-        // ---- editing ----
-        startEdit(turn, seg) {
-          if (!this.editable) return;
-          this.$refs.player.pause();
-          this.editing = turn.id;
-          const target = seg || turn.segs[0];
-          this.$nextTick(() => { const el = document.getElementById("edit-" + target.id); if (el) el.focus(); });
-        },
-        stopEdit() { this.editing = null; },
-        async rename(s, value) {
-          try { await api("PUT", "/api/media/" + mid + "/speakers", { [s.id]: value }); s.name = value.trim(); }
-          catch (e) { toast(e.message); }
-        },
-        async commit(r, el) {
-          if (!this.editable || r.deleted) return;
-          const text = el.textContent.trim();
-          if (text === r.text) return;
-          if (!text) { el.textContent = r.text; toast("A segment can't be empty. Use Remove instead."); return; }
-          try { const res = await api("PUT", "/api/media/" + mid + "/segments/" + r.id, { text }); r.text = text; r.raw = text; r.edited = res.edited; }
-          catch (e) { el.textContent = r.text; toast(e.message); }
-        },
-        async toggleDelete(r) {
-          try { await api("PUT", "/api/media/" + mid + "/segments/" + r.id, { deleted: !r.deleted }); r.deleted = !r.deleted; this.buildBlocks(); }
-          catch (e) { toast(e.message); }
-        },
-      };
-    });
   });
 })();

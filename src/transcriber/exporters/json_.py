@@ -3,21 +3,24 @@ from __future__ import annotations
 import json
 
 from ..core.model import Edits, Transcript
-from ..core.render import ExportOptions, build_cues, speaker_display
+from ..core.render import ExportOptions, speaker_display
+from ..core.transforms import apply_transforms
 
 
 def render(transcript: Transcript, edits: Edits | None, opts: ExportOptions) -> bytes:
-    """Full export: metadata, word timings (raw), and the rendered text per segment."""
+    """Full export: metadata, one entry per excerpt with word timings, and the rendered text."""
     d = transcript.to_dict()
-    cues = {(c.start, c.end): c for c in build_cues(transcript, edits, opts.unmerged())}
-    segs = []
+    tf = opts.resolve_transforms(transcript.language)
+    overrides = edits.segments if edits else {}
+    segments = []
     for s in d["segments"]:
-        c = cues.get((s["start"], s["end"]))
-        if c is None:  # deleted or emptied by cleanup
+        e = overrides.get(str(s["id"]), {})
+        text = apply_transforms(e.get("text", s["text"]), tf)
+        if e.get("deleted") or not text:
             continue
         s["speaker_name"] = speaker_display(transcript, edits, s["speaker"])
-        s["rendered_text"] = c.text
-        segs.append(s)
-    d["segments"] = segs
+        s["rendered_text"] = text
+        segments.append(s)
+    d["segments"] = segments
     d["export"] = {"cleanup": opts.cleanup}
     return json.dumps(d, ensure_ascii=False, indent=2).encode("utf-8")

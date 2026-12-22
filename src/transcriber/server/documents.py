@@ -1,0 +1,101 @@
+"""Transcript files on disk.
+
+In each media folder: `transcript.json` is the Original (written by the pipeline, never changed here),
+`revision.json` is the Revised working copy, and `revision.undo.json` is the state before the last change.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from .. import config
+from ..core.model import Edits, Transcript
+from ..core.revision import Revision
+
+ORIGINAL, REVISION, UNDO, OLD_EDITS = "transcript.json", "revision.json", "revision.undo.json", "edits.json"
+
+
+def folder(m: dict) -> Path:
+    return config.media_dir(m["project_id"], m["id"])
+
+
+def _write(path: Path, data: str) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(data, encoding="utf-8")
+    tmp.replace(path)
+
+
+def _dump(rev: Revision) -> str:
+    return json.dumps(rev.to_dict(), ensure_ascii=False)
+
+
+def load_original(m: dict) -> Transcript | None:
+    f = folder(m) / ORIGINAL
+    if not f.exists():
+        return None
+    t = Transcript.from_dict(json.loads(f.read_text(encoding="utf-8")))
+    t.media["filename"] = m["filename"]  # exports and headings follow the current (renameable) name
+    return t
+
+
+def load_revision(m: dict) -> Revision | None:
+    """The working copy, created on first use (carrying over corrections made by earlier versions)."""
+    f = folder(m) / REVISION
+    if f.exists():
+        return Revision.from_dict(json.loads(f.read_text(encoding="utf-8")))
+    original = load_original(m)
+    if original is None:
+        return None
+    old = folder(m) / OLD_EDITS  # left on disk untouched
+    edits = Edits.from_dict(json.loads(old.read_text(encoding="utf-8"))) if old.exists() else None
+    rev = Revision.from_transcript(original, edits)
+    _write(f, _dump(rev))
+    return rev
+
+
+def save_revision(m: dict, rev: Revision) -> None:
+    f = folder(m) / REVISION
+    if f.exists():
+        _write(folder(m) / UNDO, f.read_text(encoding="utf-8"))
+    _write(f, _dump(rev))
+
+
+def can_undo(m: dict) -> bool:
+    return (folder(m) / UNDO).exists()
+
+
+def undo(m: dict) -> bool:
+    """Swap back to the state before the last change (calling it again redoes that change)."""
+    f, u = folder(m) / REVISION, folder(m) / UNDO
+    if not u.exists():
+        return False
+    before, now = u.read_text(encoding="utf-8"), f.read_text(encoding="utf-8")
+    _write(f, before)
+    _write(u, now)
+    return True
+
+
+def load_version(m: dict, version: str) -> Transcript | None:
+    """`original` as transcribed, or `revised` with the user's changes."""
+    original = load_original(m)
+    if original is None or version == "original":
+        return original
+    return load_revision(m).to_transcript(original)
+
+
+def set_aside_revision(m: dict) -> None:
+    """A new transcription replaced the Original: keep the old corrections aside instead of applying them to it."""
+    d = folder(m)
+    for name in (REVISION, OLD_EDITS):
+        if (d / name).exists():
+            (d / name).replace(d / name.replace(".json", ".replaced.json"))
+    (d / UNDO).unlink(missing_ok=True)
+
+
+def delete_transcript(m: dict) -> None:
+    """Remove the transcript and everything derived from it; keep the recording and saved text copies."""
+    d = folder(m)
+    for name in (ORIGINAL, REVISION, UNDO, OLD_EDITS, "revision.replaced.json", "edits.replaced.json"):
+        (d / name).unlink(missing_ok=True)
+    for ckpt in (d / "checkpoints").glob("*.json"):  # otherwise a re-run would just reuse the old result
+        ckpt.unlink()

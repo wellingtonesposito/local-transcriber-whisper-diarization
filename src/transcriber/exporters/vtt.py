@@ -9,8 +9,8 @@ def _esc(s: str) -> str:
 
 
 def render(transcript: Transcript, edits: Edits | None, opts: ExportOptions) -> bytes:
-    # Cues, not merged turns: captions need to stay short and time-aligned.
-    opts_cues = opts.unmerged()
+    # One cue per excerpt unless grouping is asked for: then one cue runs until the other speaker starts.
+    opts_cues = opts if opts.merge_turns else opts.unmerged()
     out = ["WEBVTT", ""]
     for c in build_cues(transcript, edits, opts_cues):
         out.append(f"{fmt_ts(c.start, 3)} --> {fmt_ts(c.end, 3)}")

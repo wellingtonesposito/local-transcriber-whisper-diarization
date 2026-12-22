@@ -17,7 +17,6 @@ class Exporter:
     description: str
     render: Callable[[Transcript, Edits | None, ExportOptions], bytes]
     suffix: str = ""  # appended to the file stem so two formats sharing an extension don't collide
-    group: str = "data"  # "analysis" (QDA software) | "data" (data & reading)
 
 
 _DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -27,18 +26,16 @@ def _registry() -> dict[str, Exporter]:
     from . import csv_, docx_, json_, md, pdf, srt, txt, vtt
 
     items = [
-        Exporter("docx_table", "NVivo", "docx", _DOCX, "Word table: Timespan · Speaker · Content",
-                 docx_.render_table, suffix="_table", group="analysis"),
-        Exporter("vtt", "ATLAS.ti & MAXQDA: captions", "vtt", "text/vtt",
-                 "Speaker-labelled captions synced to your media", vtt.render, group="analysis"),
-        Exporter("docx", "ATLAS.ti & MAXQDA: document", "docx", _DOCX,
-                 "[00:01:12.3] Speaker: text paragraphs", docx_.render_paragraphs, group="analysis"),
-        Exporter("csv", "Spreadsheet · Dedoose", "csv", "text/csv", "start, end, speaker, text", csv_.render),
-        Exporter("txt", "Plain text", "txt", "text/plain", "[timestamp] Speaker: text, or grouped by speaker", txt.render),
+        Exporter("txt", "TXT", "txt", "text/plain", "Plain text: [timestamp] Speaker: text", txt.render),
+        Exporter("docx", "DOCX (paragraphs)", "docx", _DOCX, "Word document, one paragraph per block", docx_.render_paragraphs),
+        Exporter("docx_table", "DOCX (table)", "docx", _DOCX, "Word table: Timespan · Speaker · Content",
+                 docx_.render_table, suffix="_table"),
         Exporter("pdf", "PDF", "pdf", "application/pdf", "Readable, printable transcript", pdf.render),
-        Exporter("srt", "SRT captions", "srt", "application/x-subrip", "For video players and editors", srt.render),
-        Exporter("md", "Markdown", "md", "text/markdown", "For notes tools and documentation", md.render),
-        Exporter("json", "Full data", "json", "application/json", "JSON with word timings and the settings used", json_.render),
+        Exporter("vtt", "VTT", "vtt", "text/vtt", "Timed captions with speaker labels", vtt.render),
+        Exporter("srt", "SRT", "srt", "application/x-subrip", "Timed captions", srt.render),
+        Exporter("csv", "CSV", "csv", "text/csv", "One row per excerpt: start, end, speaker, text", csv_.render),
+        Exporter("json", "JSON", "json", "application/json", "Everything, including word timings and settings", json_.render),
+        Exporter("md", "MD", "md", "text/markdown", "Markdown", md.render),
     ]
     return {e.key: e for e in items}
 
