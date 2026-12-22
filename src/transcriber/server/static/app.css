@@ -341,6 +341,10 @@ ol.how { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 1
   .fmts { grid-template-columns: 1fr; }
   .app { grid-template-columns: 1fr; } .side { position: static; height: auto; flex-direction: row; align-items: center; padding: 10px 14px; overflow-x: auto; gap: 14px; border-right: 0; border-bottom: 1px solid var(--border); }
   .side .hide-btn { display: none; }
+  .app { grid-template-rows: auto 1fr; }  /* a short page must not stretch the top bar */
+  .side nav, .side .nav-item { flex: none; }
+  .side .nav-item.sub { width: auto; margin-left: 0; }
+  .frow .fact { flex-wrap: wrap; } .frow .fact .menu { margin-left: auto; }
   .side #nav-work { display: none; }  /* shortcuts need the tall sidebar */
   .side .label, .side .count { display: none; } .side nav { display: flex; } .nav-item { width: auto; white-space: nowrap; } .nav-item.on::before { display: none; }
   .player { left: 0; } .frow { grid-template-columns: 40px 1fr; } .frow .fstat, .frow .fact { grid-column: 2; justify-content: flex-start; }

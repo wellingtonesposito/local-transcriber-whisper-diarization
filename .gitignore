@@ -9,3 +9,6 @@ dist/
 data/
 Local - Transcripts to revise/
 *.wav
+
+# macOS
+.DS_Store

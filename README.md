@@ -9,8 +9,8 @@ Dedoose) as well as plain text, Word, PDF and captions.
 1. **Create a project** for a study.
 2. **Drag and drop** one or many audio/video files.
 3. **Transcribe**, with live progress.
-4. **Review**: play the recording next to the text, correct words, name the speakers.
-5. **Export** to the formats your analysis tool needs.
+4. **Revise**: play the recording next to the text, correct words, fix who said what, add what was missed.
+5. **Export** to the formats your analysis tool needs, or read the text inside the app.
 
 ## Quick start
 
@@ -71,46 +71,68 @@ accepted) the finished stages are kept and **Retry** resumes where it stopped.
 | Vocabulary / context | Names, jargon, acronyms to help spelling. |
 
 **Transcripts screen.** Open it from the project in the sidebar (or the **Transcripts** button). It lists every transcribed
-recording with its state: **To review**, **In review** (you have made corrections or named speakers) or **Reviewed** (you
-marked it done). Filter by state, open a transcript, mark it reviewed, or export one or all of them. Recordings stay on the
+recording with its state: **To review**, **In review** (you have made changes, flagged a stopping point or named
+speakers) or **Reviewed** (you marked it done). Filter by state, open a transcript, read its text, pin it, or export one
+or all of them. The **⋯** menu renames it, marks it reviewed or deletes the transcript. Recordings stay on the
 **Recordings** screen, which is only about uploading and transcribing.
 
 **Review page.** The speakers (rename them here; names apply everywhere, including exports) and their share of the talking
 time are in a strip at the top. Each speaker's consecutive lines are shown as one block. While the recording plays, the
 word being spoken is highlighted and the view follows along (scroll yourself and it steps back for a few seconds). Click any
-word to play from it, or click a timestamp to jump to the start of a block. Double-click a word, or press **Edit**, to
-correct the sentence (each sentence stays separately editable and removable). Playback speeds run from 0.5× to 2×, there is
-a volume control (it remembers your level), and the bar at the bottom shows who spoke when; click it to jump. The
-**Verbatim / Clean** switch previews what a clean-verbatim export will look like. **Mark as reviewed** (top right) updates
-the Transcripts screen.
+word to play from it, or click a timestamp to jump to the start of a block. **−5s** and **+5s** beside Play skip back and
+forward. Playback speeds run from 0.5× to 2×, there is a volume control (it remembers your level), and the bar at the
+bottom shows who spoke when; click it to jump.
+
+| To | Do this |
+|---|---|
+| Correct words | Double-click a word (or press **Edit**). **Done** takes you back to the word you double-clicked. |
+| Give words to another speaker | Select them and choose a speaker (or **New speaker**) in the bar that appears. In edit mode each sentence also has a speaker list. |
+| Add something the transcriber missed | **Add below** on a block, or **Add excerpt at …** for the moment you are listening to. |
+| Mark where you stopped | The flag on a block. Next time, the transcript opens there. |
+| Fix a word everywhere | **Find & replace**: match case and whole word, step through matches, replace one or all. |
+| Take back a change | **Undo** (one step; press it again to bring the change back). |
+
+**Original and Revised.** The switch at the top shows **Original** (exactly what the transcriber produced, read-only) or
+**Revised** (your working copy, the default). **Mark as reviewed** (top right) is a label for the Transcripts screen; the
+Revised version always holds your latest changes.
+
+**Text view.** **View text** shows a transcript as plain text inside the app, in either version. Every export also keeps a
+copy of the text as it was exported, listed there under *Saved at export*.
+
+**Looking after your work.** In the sidebar, **Pinned** holds the projects and transcripts you pin, **In progress** the
+transcripts with a "stopped here" flag, and **Recent** the ones you opened last. A recording and its transcript share one
+name; renaming changes lists and export file names, not the stored media. **Delete transcript** keeps the recording (and
+the saved text copies) so you can transcribe it again with another model or other settings. **Archive** hides a project
+from your lists without deleting anything; find it under **Archived**.
 
 For video recordings the video sits on the side by default. **Theater mode** (button under the video) makes it full width and
 pins it to the top while the transcript scrolls below it, so you can watch what was on the screen while you read; the
 video keeps playing when you switch, and the app remembers your choice. There is also a full-screen button.
 
-Word highlighting uses Whisper's word timings. After you edit a sentence, or in the Clean view, the words are spread evenly
-across that sentence instead, so the highlight stays close but is no longer exact.
+Word highlighting uses Whisper's word timings. Words you leave alone keep their exact times when you edit a sentence;
+new or changed words get times estimated from their neighbours.
 
-> **Your original transcript is never modified.** Corrections are stored separately (`edits.json`) and cleanup
-> (removing "um", stutters) is applied only when you export, so you can always export either version.
+> **Your original transcript is never modified.** Your changes are stored in a separate copy (`revision.json`), so you can
+> always export either version.
 
 ### Export formats
 
 | Format | Use it for |
 |---|---|
-| **Word table (NVivo)** | A `Timespan \| Speaker \| Content` table, the layout NVivo's transcript importer maps columns from. |
-| **Word document** | `[timestamp] Speaker: text` paragraphs (MAXQDA, ATLAS.ti, reading). |
-| **WebVTT** | Captions. Speaker style: `Name: text` or standard `<v Name>` voice tags. |
+| **DOCX (table)** | A `Timespan \| Speaker \| Content` table, the layout NVivo's transcript importer maps columns from. |
+| **DOCX (paragraphs)** | `[timestamp] Speaker: text` paragraphs (MAXQDA, ATLAS.ti, reading). |
+| **VTT** | Captions. Speaker style: `Name: text` or standard `<v Name>` voice tags. |
 | **SRT** | Captions for video players, MAXQDA, ATLAS.ti. |
-| **Plain text** | `[timestamp] Speaker: text`, or speaker-grouped without timestamps. |
+| **TXT** | `[timestamp] Speaker: text`, with or without timestamps. |
 | **CSV** | `start, end, speaker, text`: Dedoose, Excel, R, Python. |
 | **JSON** | Everything, including word-level timings and the settings used (for your methods section). |
-| **PDF / Markdown** | Reading, printing, notes. |
+| **PDF / MD** | Reading, printing, notes. |
 
-Open the **Export** dialog from a file's row, from the review page, or with **Export all** on the project page. Tick the
-formats you need (they are grouped by the software they are for), choose Verbatim or Clean text and whether to include
-timestamps and whether to join each speaker's consecutive lines into one block (captions and CSV always keep timed
-lines), then download. One file in one format downloads directly; anything more arrives as a `.zip`.
+Open the **Export** dialog from a transcript's row, from the review or text page, or with **Export all** on the Transcripts
+screen. Tick the formats you need, choose **Original** or **Revised**, whether to include timestamps, and whether to give
+one block per speaker turn (consecutive lines from one speaker are joined until another speaks; CSV and JSON always keep
+one row per excerpt). **Preview text** shows the result first. One file in one format downloads directly; anything more
+arrives as a `.zip`.
 
 > **Please verify QDA imports once.** These layouts follow the vendors' published import guidance
 > ([NVivo](https://help-nv.qsrinternational.com/14/win/Content/files/import-audio-video-transcripts.htm),
@@ -161,9 +183,14 @@ projects/<project>/media/<file>/
     original.<ext>                      your upload, never modified
     audio.wav                           16 kHz working copy (safe to delete)
     checkpoints/                        saved intermediate results
-    transcript.json                     the verbatim transcript with word timings
-    edits.json                          your corrections and speaker names
+    transcript.json                     the Original transcript with word timings, never changed
+    revision.json                       your Revised copy (revision.undo.json: one step back)
+    exports/                            text copies of what you exported
+backups/<date>/                         database and transcripts, saved before an app update changes the database
 ```
+
+Transcripts corrected with an earlier version of the app keep those corrections: they are carried into the Revised copy
+when you first open the transcript.
 
 The server only accepts connections from this computer (`127.0.0.1`), rejects requests from other web sites, and loads no
 resources from the internet.
