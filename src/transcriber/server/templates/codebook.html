@@ -48,7 +48,7 @@
           <span class="cdot" x-bind:style="'background:' + c.shown_color"></span><span class="t" x-text="c.name"></span>
         </div>
       </template>
-      <p class="muted chelp" id="drag-help">Drag a code onto another to nest or merge them, or between two to reorder. With the keyboard: Option and the arrow keys.</p>
+      <p class="sr-only" id="drag-help">Drag a code onto another to nest or merge them, or between two to reorder. With the keyboard: Option and the arrow keys.</p>
       <h2>Sets</h2>
       <template x-for="s in sets" x-bind:key="s.id">
         <button type="button" class="crow" x-bind:class="{ on: selected === s.id }" x-on:click="select(s.id)">

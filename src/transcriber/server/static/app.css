@@ -366,7 +366,6 @@ ol.how { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 1
 .crow.drop-above::before { top: -2px; }
 .crow.drop-below::after { bottom: -2px; }
 .crow.drop-below.inside::after { left: calc(var(--indent) + 18px); }
-.chelp { font-size: 12px; margin: 8px 8px 2px; line-height: 1.45; }
 .choices { display: grid; gap: 8px; margin-top: 18px; } .choices .btn { justify-content: center; }
 .cdetail { padding: 20px; min-width: 0; }
 .cdetail .field { margin-top: 12px; }
