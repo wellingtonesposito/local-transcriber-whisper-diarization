@@ -706,6 +706,10 @@ def test_codebook_api_import_and_export(client, video):
     assert client.post(f"{base}/sets", json={"name": "Bad", "code_ids": ["nope"]}).status_code == 400
     assert len(client.get(f"{base}/codebook").json()["sets"]) == 1  # the failed change was not saved
 
+    moved = client.patch(f"{base}/codes/{sub['result']}", json={"parent_id": None, "before": top["result"]}).json()
+    assert [c["name"] for c in moved["codes"]] == ["Time", "Barriers"]
+    assert [c["name"] for c in client.get(f"{base}/codebook").json()["codes"]] == ["Time", "Barriers"]  # saved
+
     qdc = client.get(f"/projects/{pid}/codebook.qdc")
     assert qdc.status_code == 200 and "attachment" in qdc.headers["content-disposition"]
     assert client.get(f"/projects/{pid}/codebook.docx").status_code == 200

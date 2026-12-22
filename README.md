@@ -119,7 +119,8 @@ new or changed words get times estimated from their neighbours.
 
 Each project has a **Codebook** (in the sidebar under the project): codes and subcodes, each with a definition, when to
 include and exclude it, an example and a memo. Only the name is required. A parent's color is used by its subcodes unless
-one is given its own. **Sets** group codes from different parents. You can move, merge and delete codes; deleting one
+one is given its own. **Sets** group codes from different parents. Drag a code onto another to make it a subcode or to
+merge the two, or drag it between two codes to reorder (with the keyboard: Option and the arrow keys). Deleting a code
 moves its subcodes up a level.
 
 **Import** reads a REFI-QDA codebook (`.qdc`, the exchange format many qualitative tools use) or a CSV whose first row

@@ -42,6 +42,7 @@ class Code:
     created_at: float = 0.0
     updated_by: str = ""
     updated_at: float = 0.0
+    position: int = 0  # order among its siblings; equal positions fall back to the alphabet
 
 
 @dataclass
@@ -106,7 +107,7 @@ class Codebook:
         raise CodebookError("That set no longer exists. Reload the page.")
 
     def children(self, parent_id: str | None) -> list[Code]:
-        return sorted((c for c in self.codes if c.parent_id == parent_id), key=lambda c: c.name.casefold())
+        return sorted((c for c in self.codes if c.parent_id == parent_id), key=lambda c: (c.position, c.name.casefold()))
 
     def tree(self) -> list[tuple[Code, int]]:
         """Every code with its depth, each parent directly before its subcodes."""
@@ -147,6 +148,9 @@ class Codebook:
             candidate = f"{name} ({n})"
         return candidate
 
+    def _end(self, parent_id: str | None) -> int:
+        return max((c.position for c in self.codes if c.parent_id == parent_id), default=-1) + 1
+
     def _next_color(self) -> str:
         used = [c.color for c in self.codes if c.parent_id is None]
         return min(PALETTE, key=lambda p: (used.count(p), PALETTE.index(p)))
@@ -163,7 +167,7 @@ class Codebook:
             color = self._next_color()
         now = time.time()
         code = Code(code_id or new_id(), name, parent_id or None, color, created_by=by, created_at=now,
-                    updated_by=by, updated_at=now)
+                    updated_by=by, updated_at=now, position=self._end(parent_id or None))
         for key in TEXT_FIELDS:
             setattr(code, key, str(fields.get(key) or "").strip()[:MAX_TEXT])
         self.codes.append(code)
@@ -198,20 +202,43 @@ class Codebook:
             raise CodebookError(f"There is already a code called “{code.name}” there.")
         # Joining a group takes its color; leaving every group keeps the color it had.
         code.color = None if parent_id else self.shown_color(code)
+        code.position = self._end(parent_id)
         code.parent_id = parent_id
+        code.updated_by, code.updated_at = by, time.time()
+
+    def place(self, code_id: str, parent_id: str | None, before: str | None = None, by: str = "") -> None:
+        """Put a code inside `parent_id` (None: top level), just before the code `before` (None: last)."""
+        self.move(code_id, parent_id, by)
+        code = self.get(code_id)
+        siblings = [c for c in self.children(code.parent_id) if c is not code]
+        at = len(siblings)
+        if before and before != code_id:
+            target = self.get(before)
+            if target not in siblings:
+                raise CodebookError("The codes have changed. Reload the page.")
+            at = siblings.index(target)
+        elif before == code_id:
+            return
+        siblings.insert(at, code)
+        for position, sibling in enumerate(siblings):
+            sibling.position = position
         code.updated_by, code.updated_at = by, time.time()
 
     def delete(self, code_id: str, by: str = "") -> None:
         """Remove one code. Its subcodes move up a level and keep their look."""
         code = self.get(code_id)
         color = self.shown_color(code)
-        for child in self.children(code.id):
+        children = self.children(code.id)
+        order = [s for c in self.children(code.parent_id) for s in (children if c is code else [c])]
+        for child in children:
             if not code.parent_id and not child.color:
                 child.color = color
             child.name = self._unused_name(child.name, code.parent_id, child.id)
             child.parent_id = code.parent_id
             child.updated_by, child.updated_at = by, time.time()
         self.codes.remove(code)
+        for position, sibling in enumerate(order):  # the subcodes take its place in the list
+            sibling.position = position
         for s in self.sets:
             s.code_ids = [c for c in s.code_ids if c != code_id]
 
@@ -224,6 +251,7 @@ class Codebook:
             raise CodebookError("A code can't be merged into its own subcode.")
         for child in self.children(source.id):
             child.name = self._unused_name(child.name, into.id, child.id)
+            child.position = self._end(into.id)
             child.parent_id = into.id
             child.updated_by, child.updated_at = by, time.time()
         for s in self.sets:

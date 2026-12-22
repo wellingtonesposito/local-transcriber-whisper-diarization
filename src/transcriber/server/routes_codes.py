@@ -71,9 +71,11 @@ def register(web: Web) -> None:
         by = config.get_user_name()
 
         def apply(book: Codebook) -> None:
-            if "parent_id" in body:
+            if "before" in body:  # dragged to a particular spot
+                book.place(cid, body.get("parent_id"), body["before"], by)
+            elif "parent_id" in body:
                 book.move(cid, body["parent_id"], by)
-            changes = {k: v for k, v in body.items() if k != "parent_id"}
+            changes = {k: v for k, v in body.items() if k not in ("parent_id", "before")}
             if changes:
                 book.update(cid, changes, by)
 

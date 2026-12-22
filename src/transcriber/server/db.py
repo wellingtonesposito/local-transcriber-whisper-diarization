@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS codes (
     name TEXT NOT NULL, color TEXT, definition TEXT NOT NULL DEFAULT '', include_when TEXT NOT NULL DEFAULT '',
     exclude_when TEXT NOT NULL DEFAULT '', example TEXT NOT NULL DEFAULT '', memo TEXT NOT NULL DEFAULT '',
     created_by TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL, updated_by TEXT NOT NULL DEFAULT '',
-    updated_at REAL NOT NULL, PRIMARY KEY (project_id, id)
+    updated_at REAL NOT NULL, position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (project_id, id)
 );
 CREATE TABLE IF NOT EXISTS code_sets (
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, id TEXT NOT NULL, name TEXT NOT NULL,
@@ -60,10 +60,11 @@ CREATE INDEX IF NOT EXISTS idx_exports_media ON exports(media_id);
 
 TABLES = re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", SCHEMA)
 CODE_COLUMNS = ("id", "parent_id", "name", "color", "definition", "include_when", "exclude_when", "example",
-                "memo", "created_by", "created_at", "updated_by", "updated_at")
+                "memo", "created_by", "created_at", "updated_by", "updated_at", "position")
 FLAG = "INTEGER NOT NULL DEFAULT 0"
 NEW_COLUMNS = {
     "projects": (("pinned", FLAG), ("archived", FLAG)),
+    "codes": (("position", FLAG),),
     "media": (("reviewed", FLAG), ("summary", "TEXT NOT NULL DEFAULT ''"), ("pinned", FLAG),
               ("opened_at", "REAL"), ("bookmark", "INTEGER")),
 }

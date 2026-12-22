@@ -37,11 +37,18 @@
   <div class="cbook" x-show="codes.length" x-cloak>
     <nav class="card ctree" aria-label="Codes and sets">
       <template x-for="c in codes" x-bind:key="c.id">
-        <button type="button" class="crow" x-bind:class="{ on: selected === c.id, top: c.depth === 0 }" x-bind:aria-current="selected === c.id"
-                x-bind:style="'padding-left:' + (8 + c.depth * 18) + 'px'" x-on:click="select(c.id)">
+        <div role="button" tabindex="0" class="crow code" draggable="true" x-bind:id="'code-' + c.id"
+             x-bind:class="rowClass(c)" x-bind:aria-current="selected === c.id" aria-describedby="drag-help"
+             x-bind:style="'padding-left:' + (8 + c.depth * 18) + 'px; --indent:' + (8 + c.depth * 18) + 'px'"
+             x-on:click="select(c.id)" x-on:keydown.enter.prevent="select(c.id)" x-on:keydown.space.prevent="select(c.id)"
+             x-on:dragstart="dragStart(c, $event)" x-on:dragover="dragOver(c, $event)" x-on:dragleave="dragLeave(c, $event)"
+             x-on:drop.prevent="drop(c)" x-on:dragend="dragEnd()"
+             x-on:keydown.alt.up.prevent="shift(c, -1)" x-on:keydown.alt.down.prevent="shift(c, 1)"
+             x-on:keydown.alt.right.prevent="indent(c)" x-on:keydown.alt.left.prevent="outdent(c)">
           <span class="cdot" x-bind:style="'background:' + c.shown_color"></span><span class="t" x-text="c.name"></span>
-        </button>
+        </div>
       </template>
+      <p class="muted chelp" id="drag-help">Drag a code onto another to nest or merge them, or between two to reorder. With the keyboard: Option and the arrow keys.</p>
       <h2>Sets</h2>
       <template x-for="s in sets" x-bind:key="s.id">
         <button type="button" class="crow" x-bind:class="{ on: selected === s.id }" x-on:click="select(s.id)">
@@ -75,15 +82,6 @@
           <p class="muted small" x-text="byline(code)"></p>
           <div class="cactions">
             <button type="button" class="btn sm" x-on:click="openNew(code.id)"><svg class="i"><use href="#i-plus"/></svg>Add subcode</button>
-            <select aria-label="Move under" x-on:change="move($event.target)">
-              <option value="">Move under…</option>
-              <option value="top" x-show="code.parent_id">(top level)</option>
-              <template x-for="c in movable" x-bind:key="c.id"><option x-bind:value="c.id" x-text="c.path.join(' › ')"></option></template>
-            </select>
-            <select aria-label="Merge into" x-on:change="merge($event.target)">
-              <option value="">Merge into…</option>
-              <template x-for="c in movable" x-bind:key="c.id"><option x-bind:value="c.id" x-text="c.path.join(' › ')"></option></template>
-            </select>
             <button type="button" class="btn sm ghost danger" x-on:click="remove()">Delete code</button>
           </div>
         </div>
@@ -104,6 +102,19 @@
         </div>
       </template>
     </section>
+  </div>
+
+  <div class="scrim" x-show="choice" x-cloak x-on:click.self="choice = null" role="dialog" aria-modal="true" aria-labelledby="drop-title">
+    <div class="modal small">
+      <h2 id="drop-title" x-text="choice && '“' + choice.source.name + '” onto “' + choice.target.name + '”'"></h2>
+      <p class="muted small">Merging moves its subcodes and notes into the other code and removes it. That cannot be undone.</p>
+      <div class="choices">
+        <button type="button" class="btn primary" id="drop-nest" x-show="choice && choice.source.parent_id !== choice.target.id" x-on:click="nest()"
+                x-text="choice && 'Make it a subcode of “' + choice.target.name + '”'"></button>
+        <button type="button" class="btn" x-on:click="mergeDropped()" x-text="choice && 'Merge into “' + choice.target.name + '”'"></button>
+        <button type="button" class="btn ghost" x-on:click="choice = null">Cancel</button>
+      </div>
+    </div>
   </div>
 
   <div class="scrim" x-show="adding" x-cloak x-on:click.self="adding = null" role="dialog" aria-modal="true" aria-labelledby="new-code-title">

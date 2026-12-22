@@ -15,6 +15,7 @@
       const url = "/api/projects/" + pid;
       return {
         codes: [], sets: [], palette: [], others: [], selected: null, loading: true, adding: null, preview: null,
+        dragged: null, over: null, choice: null,
         fields: [
           { key: "definition", label: "Definition", hint: "What this code is about" },
           { key: "include_when", label: "Include when", hint: "When a passage belongs here" },
@@ -29,13 +30,6 @@
           const p = this.code && this.codes.find((c) => c.id === this.code.parent_id);
           return p ? p.shown_color : "transparent";
         },
-        // Codes the chosen one can go into: not itself, and not one of its own subcodes.
-        get movable() {
-          const c = this.code;
-          if (!c) return [];
-          return this.codes.filter((o) => o.id !== c.id && !c.path.every((name, i) => o.path[i] === name));
-        },
-
         async load() {
           try { this.apply(await api("GET", url + "/codebook")); } catch (e) { toast(e.message); }
           this.loading = false;
@@ -85,24 +79,87 @@
           if (!await this.send("PATCH", "/codes/" + c.id, { [key]: el.value })) el.value = c[key];
         },
         setColor(color) { this.send("PATCH", "/codes/" + this.code.id, { color }); },
-        async move(select) {
-          const to = select.value;
-          select.value = "";
-          if (to) await this.send("PATCH", "/codes/" + this.code.id, { parent_id: to === "top" ? null : to });
-        },
-        async merge(select) {
-          const into = this.codes.find((c) => c.id === select.value);
-          select.value = "";
-          if (!into) return;
-          const c = this.code;
-          if (!confirm('Merge "' + c.name + '" into "' + into.name + '"?\n\nIts subcodes and notes move across and "' + c.name + '" is removed. This cannot be undone.')) return;
-          if (await this.send("POST", "/codes/" + c.id + "/merge", { into: into.id })) this.selected = into.id;
-        },
         remove() {
           const c = this.code;
           const subs = this.codes.filter((o) => o.parent_id === c.id).length;
           const note = subs ? "\n\nIts " + subs + (subs === 1 ? " subcode moves" : " subcodes move") + " up a level." : "";
           if (confirm('Delete the code "' + c.name + '"?' + note + "\n\nThis cannot be undone.")) this.send("DELETE", "/codes/" + c.id);
+        },
+
+        // ---- dragging: above or below a code reorders, onto it offers nesting or merging ----
+        within(code, parent) { return parent.path.every((name, i) => code.path[i] === name); },  // itself or below
+        siblings(parentId, except) { return this.codes.filter((c) => c.parent_id === parentId && c.id !== except); },
+        rowClass(c) {
+          const over = this.over && this.over.id === c.id ? "drop-" + this.over.zone : "";
+          return [this.selected === c.id ? "on" : "", c.depth === 0 ? "top" : "", this.dragged === c.id ? "dragging" : "",
+                  over, over === "drop-below" && this.siblings(c.id, this.dragged).length ? "inside" : ""].join(" ");
+        },
+        dragStart(c, event) {
+          this.dragged = c.id;
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", c.name);  // Firefox needs data to start a drag
+        },
+        dragOver(c, event) {
+          const source = this.codes.find((o) => o.id === this.dragged);
+          if (!source || this.within(c, source)) { this.over = null; return; }  // not onto itself or its subcodes
+          event.preventDefault();
+          const box = event.currentTarget.getBoundingClientRect();
+          const at = (event.clientY - box.top) / box.height;
+          this.over = { id: c.id, zone: at < 0.28 ? "above" : at > 0.72 ? "below" : "on" };
+        },
+        dragLeave(c, event) {
+          if (this.over && this.over.id === c.id && !event.currentTarget.contains(event.relatedTarget)) this.over = null;
+        },
+        dragEnd() { this.dragged = null; this.over = null; },
+        drop(target) {
+          const source = this.codes.find((c) => c.id === this.dragged);
+          const zone = this.over && this.over.id === target.id ? this.over.zone : null;
+          this.dragEnd();
+          if (!source || !zone) return;
+          if (zone === "on") { this.choice = { source, target }; return; }
+          const children = this.siblings(target.id, source.id);
+          if (zone === "above") this.put(source, target.parent_id, target.id);
+          // Just under a code that has subcodes, the line is where its first subcode would be.
+          else if (children.length) this.put(source, target.id, children[0].id);
+          else {
+            const level = this.siblings(target.parent_id, source.id);
+            const next = level[level.findIndex((c) => c.id === target.id) + 1];
+            this.put(source, target.parent_id, next ? next.id : null);
+          }
+        },
+        async put(code, parentId, before) {
+          const d = await this.send("PATCH", "/codes/" + code.id, { parent_id: parentId, before });
+          if (d) { this.selected = code.id; this.$nextTick(() => document.getElementById("code-" + code.id).focus()); }
+        },
+        nest() {
+          const { source, target } = this.choice;
+          this.choice = null;
+          this.put(source, target.id, null);
+        },
+        async mergeDropped() {
+          const { source, target } = this.choice;
+          this.choice = null;
+          if (await this.send("POST", "/codes/" + source.id + "/merge", { into: target.id })) this.selected = target.id;
+        },
+        // The same moves from the keyboard.
+        shift(c, step) {
+          const level = this.siblings(c.parent_id);
+          const i = level.findIndex((o) => o.id === c.id), to = i + step;
+          if (to < 0 || to >= level.length) return;
+          const before = step < 0 ? level[to].id : level[to + 1] ? level[to + 1].id : null;
+          this.put(c, c.parent_id, before);
+        },
+        indent(c) {
+          const level = this.siblings(c.parent_id);
+          const previous = level[level.findIndex((o) => o.id === c.id) - 1];
+          if (previous) this.put(c, previous.id, null);
+        },
+        outdent(c) {
+          const parent = this.codes.find((o) => o.id === c.parent_id);
+          if (!parent) return;
+          const level = this.siblings(parent.parent_id);
+          const next = level[level.findIndex((o) => o.id === parent.id) + 1];
+          this.put(c, parent.parent_id, next ? next.id : null);
         },
 
         // ---- sets ----
@@ -159,7 +216,7 @@
             this.preview = null;
           } catch (e) { toast(e.message); }
         },
-        closeDialogs() { this.adding = null; this.preview = null; },
+        closeDialogs() { this.adding = null; this.preview = null; this.choice = null; },
       };
     });
   });

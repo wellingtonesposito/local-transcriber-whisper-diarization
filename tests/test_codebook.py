@@ -143,3 +143,36 @@ def test_unsafe_or_wrong_qdc_files_are_refused(data):
 
 def test_docx_export_is_written(book):
     assert files.to_docx(book, "Study")[:2] == b"PK"
+
+
+def names(book, *parent):
+    return [c.name for c in book.children(code(book, *parent).id if parent else None)]
+
+
+def test_codes_keep_the_order_you_give_them(book):
+    assert names(book, "Barriers") == ["Time", "Cost"]  # new codes go to the end
+    cost, time = code(book, "Barriers", "Cost"), code(book, "Barriers", "Time")
+    book.place(cost.id, cost.parent_id, before=time.id)
+    assert names(book, "Barriers") == ["Cost", "Time"]
+    routine = code(book, "Enablers", "Routine")
+    book.place(routine.id, time.parent_id, before=time.id)  # from another group, between the two
+    assert names(book, "Barriers") == ["Cost", "Routine", "Time"] and routine.color is None
+    book.place(routine.id, None, before=code(book, "Barriers").id)
+    assert names(book) == ["Routine", "Barriers", "Enablers"]
+    book.place(routine.id, None)  # no "before": last
+    assert names(book) == ["Barriers", "Enablers", "Routine"]
+    with pytest.raises(CodebookError):
+        book.place(routine.id, None, before=cost.id)  # not at that level
+    with pytest.raises(CodebookError):
+        book.place(code(book, "Barriers").id, cost.id)
+
+    for writer, reader in ((files.to_qdc, files.read_qdc), (files.to_csv, files.read_csv)):
+        copy = Codebook()
+        copy.merge_import(*reader(writer(book)))
+        assert [copy.path(c) for c, _ in copy.tree()] == [book.path(c) for c, _ in book.tree()]
+
+
+def test_deleting_leaves_the_subcodes_where_the_code_was(book):
+    book.add("Last")
+    book.delete(code(book, "Barriers").id)
+    assert names(book) == ["Time", "Cost", "Enablers", "Last"]
