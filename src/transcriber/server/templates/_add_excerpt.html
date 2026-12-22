@@ -1,0 +1,17 @@
+<form class="addform" x-on:submit.prevent="saveAdd()" x-on:keydown.escape="adding = null">
+  <div class="row1">
+    <label class="field">Speaker
+      <select x-model="adding.speaker">
+        <template x-for="p in speakers" x-bind:key="p.id"><option x-bind:value="p.id" x-bind:selected="p.id === adding.speaker" x-text="p.name || p.id"></option></template>
+        <option value="new">New speaker</option>
+      </select></label>
+    <label class="field">Starts at
+      <input type="text" class="num" x-model="adding.time" placeholder="m:ss"></label>
+  </div>
+  <label class="field">What was said
+    <textarea x-model="adding.text" rows="2" x-init="$nextTick(() => $el.focus())" x-on:keydown.enter.prevent="saveAdd()"></textarea></label>
+  <div class="row1">
+    <button class="btn sm primary">Add excerpt</button>
+    <button type="button" class="btn sm ghost" x-on:click="adding = null">Cancel</button>
+  </div>
+</form>

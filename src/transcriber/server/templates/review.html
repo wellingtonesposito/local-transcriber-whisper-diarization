@@ -49,54 +49,118 @@
            x-on:timeupdate="onTime()" x-on:play="onPlay()" x-on:pause="onPause()" x-on:ended="onPause()" x-on:loadedmetadata="onMeta()"></audio>
     {% endif %}
 
-    <section class="card tx" aria-label="Transcript">
+    <section class="card tx" aria-label="Transcript" x-on:mouseup="selectionChanged()" x-on:keyup.shift="selectionChanged()">
       <div class="empty" x-show="loading">Loading transcript…</div>
       <div class="empty" x-show="!loading && !turns.length" x-cloak>This transcript is empty. No speech was detected.</div>
+
+      <div class="txbar" x-show="!loading && editable" x-cloak>
+        <button class="btn sm" x-on:click="openFind()"><svg class="i"><use href="#i-search"/></svg>Find &amp; replace</button>
+        <button class="btn sm" x-on:click="openAdd(null)"><svg class="i"><use href="#i-plus"/></svg>Add excerpt at <span x-text="fmt(cur)"></span></button>
+        <button class="btn sm ghost" x-on:click="undo()" x-bind:disabled="!canUndo"><svg class="i"><use href="#i-undo"/></svg>Undo</button>
+      </div>
       <p class="muted small hint" x-show="!loading && turns.length && !editable" x-cloak>This is the original transcription, exactly as produced. It is read-only; switch to Revised to make changes.</p>
-      <p class="muted small hint" x-show="!loading && turns.length && editable" x-cloak>Click any word to play from it. Double-click a word, or press Edit, to correct the text.</p>
-      <template x-for="t in turns" x-bind:key="t.id">
-        <article class="line" x-bind:id="'turn-' + t.id" x-bind:class="{ active: t.id === activeTurn, editing: t.id === editing }">
-          <button class="ts num" title="Play from here" x-on:click="seek(t.segs[0])" x-text="fmt(t.segs[0].start)"></button>
-          <div>
-            <div class="who">
-              <span class="avatar" x-bind:style="'--c:' + color(t.speaker)" x-text="initial(t.speaker)"></span>
-              <span x-text="name(t.speaker)"></span>
-              <span class="tag" x-show="t.segs.some((s) => s.edited)">edited</span>
-              <span class="tools" x-show="editable">
-                <button class="btn sm ghost" x-show="t.id !== editing" x-on:click="startEdit(t)">Edit</button>
-                <button class="btn sm" x-show="t.id === editing" x-on:click="stopEdit()">Done</button>
-              </span>
-            </div>
-            <template x-if="t.id !== editing">
-              <div class="flow">
-                <template x-for="s in t.segs" x-bind:key="s.id">
-                  <span class="seg" x-bind:class="{ deleted: s.deleted }" x-on:click="wordClick($event, s)" x-on:dblclick="startEdit(t, s)" x-html="segHtml(s)"></span>
-                </template>
-              </div>
-            </template>
-            <template x-if="t.id === editing">
-              <div class="edit-turn">
-                <template x-for="s in t.segs" x-bind:key="s.id">
-                  <div class="seg-edit" x-bind:class="{ deleted: s.deleted }">
-                    <span class="txt" x-bind:id="'edit-' + s.id" x-bind:contenteditable="!s.deleted" spellcheck="true"
-                          x-on:blur="commit(s, $event.target)" x-on:keydown.enter.prevent="$event.target.blur()" x-on:keydown.escape.prevent="stopEdit()" x-text="s.text"></span>
-                    <button class="btn sm ghost" x-on:click="toggleDelete(s)" x-text="s.deleted ? 'Restore' : 'Remove'"></button>
-                  </div>
-                </template>
-              </div>
-            </template>
-          </div>
-        </article>
+      <p class="muted small hint" x-show="!loading && turns.length && editable" x-cloak>Click a word to play from it. Double-click to correct the text. Select words to give them to another speaker.</p>
+
+      <div class="resume" x-show="editable && bookmarkRow" x-cloak>
+        <svg class="i"><use href="#i-flag"/></svg>
+        <span>You stopped at <b x-text="bookmarkRow ? fmt(bookmarkRow.start) : ''"></b>.</span>
+        <button class="btn sm" x-on:click="resume()">Go there</button>
+        <button class="btn sm ghost" x-on:click="setBookmark(null)">Clear</button>
+      </div>
+
+      <template x-if="adding && adding.after === null">
+        <div class="addbox" x-init="$el.scrollIntoView({ block: 'nearest' })">{% include "_add_excerpt.html" %}</div>
       </template>
+
+      <template x-for="t in turns" x-bind:key="t.id">
+        <div>
+          <article class="line" x-bind:id="'turn-' + t.id" x-bind:class="{ active: t.id === activeTurn, editing: t.id === editing, flagged: isFlagged(t) }">
+            <button class="ts num" title="Play from here" x-on:click="seek(t.segs[0])" x-text="fmt(t.segs[0].start)"></button>
+            <div>
+              <div class="who">
+                <span class="avatar" x-bind:style="'--c:' + color(t.speaker)" x-text="initial(t.speaker)"></span>
+                <span x-text="name(t.speaker)"></span>
+                <span class="tag" x-show="t.segs.some((s) => s.added)">added</span>
+                <span class="tag" x-show="t.segs.some((s) => s.edited && !s.added)">edited</span>
+                <span class="tag flag" x-show="isFlagged(t)"><svg class="i"><use href="#i-flag"/></svg>stopped here</span>
+                <span class="tools" x-show="editable">
+                  <button class="btn sm ghost" x-show="t.id !== editing" x-on:click="startEdit(t)">Edit</button>
+                  <button class="btn sm ghost" x-show="t.id !== editing" x-on:click="openAdd(t)" title="Add an excerpt below this one">Add below</button>
+                  <button class="btn sm ghost icon" x-show="t.id !== editing" x-on:click="flagTurn(t)" x-bind:title="isFlagged(t) ? 'Remove the stopped-here flag' : 'Flag: I stopped revising here'" x-bind:aria-label="isFlagged(t) ? 'Remove flag' : 'Flag as where I stopped'" x-bind:aria-pressed="isFlagged(t)"><svg class="i"><use href="#i-flag"/></svg></button>
+                  <button class="btn sm" x-show="t.id === editing" x-on:click="stopEdit()">Done</button>
+                </span>
+              </div>
+              <template x-if="t.id !== editing">
+                <div class="flow">
+                  <template x-for="s in t.segs" x-bind:key="s.id">
+                    <span class="seg" x-bind:data-seg="s.id" x-bind:class="{ deleted: s.deleted }" x-on:click="wordClick($event, s)" x-on:dblclick="startEdit(t, s, $event)" x-html="segHtml(s)"></span>
+                  </template>
+                </div>
+              </template>
+              <template x-if="t.id === editing">
+                <div class="edit-turn">
+                  <template x-for="s in t.segs" x-bind:key="s.id">
+                    <div class="seg-edit" x-bind:class="{ deleted: s.deleted }">
+                      <span class="txt" x-bind:id="'edit-' + s.id" x-bind:contenteditable="!s.deleted" spellcheck="true"
+                            x-on:blur="commit(s, $event.target)" x-on:keydown.enter.prevent="$event.target.blur()" x-on:keydown.escape.prevent="stopEdit()" x-text="s.text"></span>
+                      <select aria-label="Speaker of this sentence" x-bind:disabled="s.deleted" x-on:change="setSpeaker(s, $event.target.value)">
+                        <template x-for="p in speakers" x-bind:key="p.id"><option x-bind:value="p.id" x-bind:selected="p.id === s.speaker" x-text="p.name || p.id"></option></template>
+                        <option value="new">New speaker</option>
+                      </select>
+                      <button class="btn sm ghost" x-on:click="toggleDelete(s)" x-text="s.deleted ? 'Restore' : 'Remove'"></button>
+                    </div>
+                  </template>
+                </div>
+              </template>
+            </div>
+          </article>
+          <template x-if="adding && adding.after === t.id">
+            <div class="addbox" x-init="$el.scrollIntoView({ block: 'nearest' })">{% include "_add_excerpt.html" %}</div>
+          </template>
+        </div>
+      </template>
+
+      <div class="selbar" x-show="selection" x-cloak x-bind:style="selection ? 'left:' + selection.x + 'px; top:' + selection.y + 'px' : ''" x-on:mousedown.prevent x-on:mouseup.stop>
+        <span class="muted small">Assign to</span>
+        <template x-for="p in speakers" x-bind:key="p.id">
+          <button class="btn sm" x-on:click="assign(p.id)"><span class="dot" x-bind:style="'background:' + color(p.id)"></span><span x-text="p.name || p.id"></span></button>
+        </template>
+        <button class="btn sm ghost" x-on:click="assign('new')">New speaker</button>
+      </div>
     </section>
   </div>
 
+  <form class="card findbar" role="search" aria-label="Find and replace" x-show="find.open && editable" x-cloak x-on:submit.prevent x-on:keydown.escape="closeFind()">
+    <div class="row1">
+      <input type="text" x-ref="findInput" placeholder="Find" aria-label="Find" x-model="find.query" x-on:input="runFind(true)" x-on:keydown.enter.prevent="step($event.shiftKey ? -1 : 1)">
+      <span class="num small muted count" x-text="findLabel" aria-live="polite"></span>
+      <button type="button" class="btn sm ghost icon" aria-label="Previous match" x-on:click="step(-1)">↑</button>
+      <button type="button" class="btn sm ghost icon" aria-label="Next match" x-on:click="step(1)">↓</button>
+      <button type="button" class="btn sm ghost icon" aria-label="Close find and replace" x-on:click="closeFind()"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="row1">
+      <input type="text" placeholder="Replace with" aria-label="Replace with" x-model="find.replace" x-on:keydown.enter.prevent="replaceOne()">
+      <button type="button" class="btn sm" x-on:click="replaceOne()" x-bind:disabled="!find.matches.length">Replace</button>
+      <button type="button" class="btn sm primary" x-on:click="replaceAll()" x-bind:disabled="!find.matches.length">Replace all</button>
+    </div>
+    <div class="row2">
+      <label><input type="checkbox" x-model="find.matchCase" x-on:change="runFind(true)"> Match case</label>
+      <label><input type="checkbox" x-model="find.wholeWord" x-on:change="runFind(true)"> Whole word</label>
+      <span style="flex:1"></span>
+      <button type="button" class="btn sm ghost" x-on:click="undo()" x-bind:disabled="!canUndo">Undo</button>
+    </div>
+  </form>
+
   <div class="player" role="region" aria-label="Playback">
     <div class="in">
+      <div class="transport">
+        <button class="skip num" x-on:click="nudge(-5)" aria-label="Back 5 seconds" title="Back 5 seconds">−5s</button>
       <button class="play" x-on:click="toggle()" x-bind:aria-label="playing ? 'Pause' : 'Play'">
         <svg class="i" style="width:20px;height:20px" x-show="!playing"><use href="#i-play"/></svg>
         <svg class="i" style="width:20px;height:20px" x-show="playing" x-cloak><use href="#i-pause"/></svg>
       </button>
+        <button class="skip num" x-on:click="nudge(5)" aria-label="Forward 5 seconds" title="Forward 5 seconds">+5s</button>
+      </div>
       <div>
         <div class="timeline" tabindex="0" role="slider" aria-label="Playback position, coloured by speaker" aria-valuemin="0" x-bind:aria-valuemax="Math.round(total)" x-bind:aria-valuenow="Math.round(cur)"
              x-on:click="scrub($event)" x-on:keydown.left.prevent="nudge(-5)" x-on:keydown.right.prevent="nudge(5)">
