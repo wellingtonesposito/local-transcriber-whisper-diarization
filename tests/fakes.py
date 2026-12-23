@@ -2,6 +2,7 @@ import subprocess
 
 from transcriber.core import audio
 from transcriber.core.model import AsrResult, Turn, Word
+from transcriber.server.hub import ShareError
 
 
 class FakeEngine:
@@ -75,3 +76,22 @@ class FakeHub:
 
     def accept_invitation(self, repo):
         pass
+
+    # audio attached to a release, as files in a folder beside the repository
+    def _attached(self, repo):
+        return self.root / f"{repo}.audio"
+
+    def audio_names(self, repo):
+        return {p.name for p in self._attached(repo).glob("*")}
+
+    def audio_upload(self, repo, name, path):
+        self._attached(repo).mkdir(exist_ok=True)
+        (self._attached(repo) / name).write_bytes(path.read_bytes())
+
+    def audio_download(self, repo, name, target):
+        if self.state.get("broken"):
+            raise ShareError("download failed")
+        target.write_bytes((self._attached(repo) / name).read_bytes())
+
+    def audio_delete(self, repo, name):
+        (self._attached(repo) / name).unlink()

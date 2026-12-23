@@ -148,7 +148,7 @@ def test_changes_travel_both_ways_and_combine(people, study):
         assert {(c["quote"], c["memo"]) for c in doc["codings"]} == {("Hello everyone there.", "Bo's note"), ("Um,", "")}
         assert codes(who, study)["Barriers"]["definition"] == "What gets in the way"
         assert who.ok("get", f"/api/media/{mid}/transcript")["rows"][0]["text"] == "Hello everyone there."
-    assert bo.ok("get", url)["pending"] == {"codes": 0, "sets": 0, "codings": 0, "transcripts": 0}
+    assert bo.ok("get", url)["pending"] == {"codes": 0, "sets": 0, "codings": 0, "transcripts": 0, "recordings": 0}
     assert ana.ok("post", f"{url}/send", json={})["sent"] == 0
 
 
@@ -302,3 +302,90 @@ def test_pages_for_the_owner_and_a_colleague(people, study):
     status = ana.ok("get", f"/api/projects/{pid}/share")
     assert status["is_owner"] and status["private"] and status["people"] == ["ana"] and status["problem"] == ""
     assert not bo.ok("get", f"/api/projects/{pid}/share")["is_owner"]
+
+
+def attached(study):
+    return sorted(p.name for p in (study["root"] / "github" / "ana" / "remote-work.audio").glob("*"))
+
+
+def test_audio_is_shared_only_when_turned_on_and_never_the_video(people, study):
+    from transcriber.core import audio
+    ana, bo, _ = people
+    pid, mid, url = study["pid"], study["mid"], f"/api/projects/{study['pid']}/share"
+    assert attached(study) == [] and bo.get(f"/media/{mid}/file").status_code == 404  # off unless chosen
+
+    assert bo.put(f"{url}/audio", json={"on": True}).status_code == 403
+    assert ana.ok("put", f"{url}/audio", json={"on": True})["pending"]["recordings"] == 1
+    assert ana.ok("post", f"{url}/send", json={})["audio_sent"] == 1
+    assert attached(study) == [f"{mid}.m4a"]
+    assert not [f for f in repo_files(study) if f.endswith(".m4a")]  # attached to a release, not committed
+    assert ana.ok("post", f"{url}/send", json={}).get("audio_sent") == 0  # not uploaded twice
+
+    assert bo.ok("post", f"{url}/get", json={})["audio_received"] == 1
+    got = study["root"] / "received.m4a"
+    got.write_bytes(bo.get(f"/media/{mid}/file").content)
+    assert audio.probe(got)["has_audio"] and "Video:" not in _describe(got)
+    page = bo.get(f"/media/{mid}").text
+    assert "<audio" in page and "<video" not in page and "Attach recording" not in page
+    assert "<video" in ana.get(f"/media/{mid}").text  # the owner still has the picture
+
+    ana.ok("put", f"{url}/audio", json={"on": False})
+    assert ana.ok("post", f"{url}/send", json={})["audio_removed"] == 1
+    assert attached(study) == []
+    bo.ok("post", f"{url}/get", json={})
+    assert bo.get(f"/media/{mid}/file").status_code == 200  # what was downloaded stays
+
+
+def _describe(path):
+    from transcriber.core import audio
+    return subprocess.run([audio.ffmpeg_exe(), "-hide_banner", "-i", str(path)], capture_output=True, text=True).stderr
+
+
+def test_deleting_a_transcript_removes_its_shared_audio(people, study):
+    ana, _, _ = people
+    url = f"/api/projects/{study['pid']}/share"
+    ana.ok("put", f"{url}/audio", json={"on": True})
+    ana.ok("post", f"{url}/send", json={})
+    ana.ok("delete", f"/api/media/{study['mid']}/transcript")
+    assert ana.ok("post", f"{url}/send", json={})["audio_removed"] == 1 and attached(study) == []
+
+
+def test_a_download_that_fails_is_tried_again(people, study):
+    ana, bo, state = people
+    url = f"/api/projects/{study['pid']}/share"
+    ana.ok("put", f"{url}/audio", json={"on": True})
+    ana.ok("post", f"{url}/send", json={})
+    state["broken"] = True
+    assert bo.ok("post", f"{url}/get", json={})["audio_missing"] == 1
+    state["broken"] = False
+    assert bo.ok("post", f"{url}/get", json={})["audio_received"] == 1
+
+
+def test_no_audio_goes_to_a_public_repository(people, study):
+    ana, _, state = people
+    url = f"/api/projects/{study['pid']}/share"
+    ana.ok("put", f"{url}/audio", json={"on": True})
+    state["private"]["ana/remote-work"] = False
+    assert ana.post(f"{url}/send", json={}).status_code == 400
+    assert attached(study) == []
+
+
+def test_the_owner_on_a_second_computer_cannot_remove_the_originals(people, study, tmp_path, monkeypatch):
+    ana, _, state = people
+    url = f"/api/projects/{study['pid']}/share"
+    ana.ok("put", f"{url}/audio", json={"on": True})
+    ana.ok("post", f"{url}/send", json={})
+    before = repo_files(study)
+    (tmp_path / "second").mkdir()
+    laptop = Computer(tmp_path / "second", "ana", state, monkeypatch)
+    laptop.hub.root = ana.hub.root
+    try:
+        laptop.ok("post", "/api/shared/open", json={"repo": "ana/remote-work"})
+        assert laptop.ok("get", f"/api/media/{study['mid']}/transcript")["readonly"]
+        assert laptop.get(f"/media/{study['mid']}/file").status_code == 200
+        assert not laptop.ok("get", url)["is_owner"]
+        laptop.ok("post", f"/api/projects/{study['pid']}/codes", json={"name": "From the laptop"})
+        laptop.ok("post", f"{url}/send", json={})
+        assert set(before) <= set(repo_files(study)) and attached(study) == [f"{study['mid']}.m4a"]
+    finally:
+        laptop.close()

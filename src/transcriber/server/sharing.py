@@ -1,7 +1,8 @@
 """A study shared through a repository: turning it into records and back, and Get / Send changes.
 
-What travels: the codebook, codings and memos, and the transcripts. What never does: recordings, tokens, the
-database, saved exports and backups.
+What travels: the codebook, codings and memos, and the transcripts. If the owner turns it on, an audio-only copy of
+each recording travels too, attached to a release so it stays out of git's history and can be removed. What never
+travels: video, the original recordings, tokens, the database, saved exports and backups.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from .. import config
+from ..core import audio
 from ..core.codebook import CodebookError, clean_color
 from ..core.model import Transcript
 from ..core.render import ExportOptions
@@ -30,12 +32,15 @@ _locks: dict[str, threading.Lock] = defaultdict(threading.Lock)  # one Get or Se
 _CODE_ID = re.compile(r"[0-9a-f-]{1,40}")
 _TEXT = ("definition", "include_when", "exclude_when", "example", "memo", "created_by", "updated_by")
 
+SHARED_AUDIO = "shared.m4a"
+
 README = """# {name}
 
 A study shared from Transcriber. Open it in the app with **Open a shared project** and enter this repository's name.
 
-It holds transcripts and coding, not recordings. It contains research data: keep the repository private.
-Git keeps history, so removing someone's data means rewriting it and everyone cloning again.
+It holds transcripts and coding; if audio is shared, it is attached to the release named "audio". It contains research
+data: keep the repository private. Git keeps history, so removing someone's text means rewriting it and everyone
+cloning again. Audio can be removed by deleting it from the release.
 """
 GITIGNORE = "".join(f"*{ext}\n" for ext in sorted(MEDIA_EXTS)) + ".DS_Store\n"
 
@@ -43,6 +48,18 @@ GITIGNORE = "".join(f"*{ext}\n" for ext in sorted(MEDIA_EXTS)) + ".DS_Store\n"
 # ------------------------------------------------------------------ recordings
 def recording_path(m: dict) -> Path:
     return documents.folder(m) / f"original{m['ext']}"
+
+
+def shared_audio_path(m: dict) -> Path:
+    return documents.folder(m) / SHARED_AUDIO
+
+
+def playable_path(m: dict) -> Path | None:
+    """The recording if it is here, otherwise the shared audio, otherwise nothing."""
+    for path in (recording_path(m), shared_audio_path(m)):
+        if path.exists():
+            return path
+    return None
 
 
 def recording_hash(m: dict) -> str:
@@ -86,6 +103,8 @@ def export(db: DB, project: dict) -> dict:
         base = f"transcripts/{m['id']}"
         records[f"{base}/info.json"] = {"id": m["id"], "filename": m["filename"], "ext": m["ext"],
                                         "duration": m["duration"], "size": m["size"], "sha256": recording_hash(m)}
+        if project["share"].get("audio") and playable_path(m):
+            records[f"{base}/info.json"]["audio"] = True
         records[f"{base}/transcript.json"] = json.loads(original.read_text(encoding="utf-8"))
         records[f"{base}/revision.json"] = _without_marks(documents.load_revision(m).to_dict())
         for row in db.list_codings(m["id"]):
@@ -245,7 +264,8 @@ class Study:
 
     @property
     def owner(self) -> bool:
-        return self.state["me"] == self.state["owner"]
+        """Whether this computer holds the originals. The same account on a second computer does not."""
+        return self.project["share"]["source"]
 
     def _remember(self, **changes) -> None:
         self.state.update(changes)
@@ -257,7 +277,7 @@ class Study:
         self.clone.ensure()
         base = _clean_codebook(self.clone.records(self.state.get("last")))
         mine = export(self.db, self.project)
-        counts = {"codes": 0, "sets": 0, "codings": 0, "transcripts": set()}
+        counts = {"codes": 0, "sets": 0, "codings": 0, "transcripts": set(), "recordings": set()}
         for path in set(base) | set(mine):
             if base.get(path) == mine.get(path):
                 continue
@@ -268,15 +288,19 @@ class Study:
             elif path.startswith("codebook/sets/"):
                 counts["sets"] += 1
             elif is_transcript(path) and self.owner:
-                counts["transcripts"].add(path.split("/")[1])
-        return {**counts, "transcripts": len(counts["transcripts"])}
+                old, new = dict(base.get(path) or {}), dict(mine.get(path) or {})
+                if old.pop("audio", False) != new.pop("audio", False):
+                    counts["recordings"].add(path.split("/")[1])
+                if old != new:
+                    counts["transcripts"].add(path.split("/")[1])
+        return {**counts, "transcripts": len(counts["transcripts"]), "recordings": len(counts["recordings"])}
 
     def get(self, choices: dict | None = None) -> dict:
         self.clone.ensure()
         head = self.clone.fetch()
         last = self.state.get("last")
         if head == last:
-            return {"received": 0}
+            return {"received": 0, **self._fetch_audio(head)}  # anything that failed to download last time
         base, theirs = _clean_codebook(self.clone.records(last)), _clean_codebook(self.clone.records(head))
         mine = export(self.db, self.project)
         merged, clashes = merge(base, mine, theirs, self.owner, choices)
@@ -288,7 +312,7 @@ class Study:
             raise ShareError(f"The shared data could not be read ({type(e).__name__}).")
         changed = sum(mine.get(p) != merged.get(p) for p in set(mine) | set(merged) if p != "project.json")
         self._remember(last=head, synced_at=time.time())
-        return {"received": changed}
+        return {"received": changed, **self._fetch_audio(head)}
 
     def send(self, note: str = "", choices: dict | None = None) -> dict:
         for attempt in (1, 2):
@@ -304,7 +328,7 @@ class Study:
                            and ("/codings/" not in p or f"{p.rsplit('/codings/', 1)[0]}/info.json" in there)}
                 records.update({p: r for p, r in there.items() if is_transcript(p) or p == "project.json"})
             if records == there:
-                return {**got, "sent": 0}
+                return {**got, "sent": 0, **self._sync_audio(records)}
             if not self.hub.is_private(self.state["repo"]):
                 raise ShareError("That repository is public, so nothing was sent. Make it private on GitHub first.")
             message = " ".join(str(note or "").split())[:200] or "Changes from Transcriber"
@@ -316,7 +340,59 @@ class Study:
                 continue  # someone sent in between: take their changes and try once more
             sent = sum(there.get(p) != records.get(p) for p in set(there) | set(records))
             self._remember(last=commit, synced_at=time.time())
-            return {**got, "sent": sent}
+            return {**got, "sent": sent, **self._sync_audio(records)}
+
+    def _sync_audio(self, records: dict) -> dict:
+        """Make the release hold the audio of exactly the transcripts that say they have it."""
+        wanted = {p.split("/")[1] for p, r in records.items() if p.endswith("/info.json") and r.get("audio")}
+        if not self.owner or not (wanted or self.state.get("attachments")):
+            return {}
+        repo = self.state["repo"]
+        if not self.hub.is_private(repo):
+            raise ShareError("That repository is public, so nothing was sent. Make it private on GitHub first.")
+        self._remember(attachments=True)  # before uploading, so that a half-finished upload can still be removed
+        there = self.hub.audio_names(repo)
+        sent = removed = 0
+        for mid in sorted(wanted):
+            if f"{mid}.m4a" in there:
+                continue
+            m = self.db.get_media(mid)
+            if not shared_audio_path(m).exists():
+                try:
+                    audio.compress(recording_path(m), shared_audio_path(m))
+                except audio.AudioError as e:
+                    raise ShareError(str(e))
+            self.hub.audio_upload(repo, f"{mid}.m4a", shared_audio_path(m))
+            sent += 1
+        for name in sorted(there):
+            if name.endswith(".m4a") and name[:-4] not in wanted:
+                self.hub.audio_delete(repo, name)
+                removed += 1
+        return {"audio_sent": sent, "audio_removed": removed}
+
+    def _fetch_audio(self, commit: str | None) -> dict:
+        """Download shared audio this computer does not have yet. A failure does not undo anything else."""
+        if self.owner:
+            return {}
+        received = missing = 0
+        for path, info in self.clone.records(commit).items():
+            if not path.endswith("/info.json") or not info.get("audio"):
+                continue
+            mid = path.split("/")[1]
+            m = self.db.get_media(mid)
+            if not m or m["project_id"] != self.project["id"] or playable_path(m):
+                continue
+            part = shared_audio_path(m).with_suffix(".download")
+            try:
+                part.parent.mkdir(parents=True, exist_ok=True)
+                self.hub.audio_download(self.state["repo"], f"{mid}.m4a", part)
+                part.replace(shared_audio_path(m))
+                received += 1
+            except ShareError:
+                missing += 1
+            finally:
+                part.unlink(missing_ok=True)
+        return {"audio_received": received, "audio_missing": missing} if received or missing else {}
 
     def _describe(self, clashes: list, mine: dict, theirs: dict) -> list:
         """Clashes in words a person can decide on."""
@@ -348,13 +424,14 @@ class Study:
 
 
 # ------------------------------------------------------------------ starting and joining
-def share_project(db: DB, hub, project: dict, name: str) -> dict:
+def share_project(db: DB, hub, project: dict, name: str, with_audio: bool = False) -> dict:
     name = str(name or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", name) or name in (".", ".."):
         raise ShareError("Use letters, numbers, dots, dashes or underscores for the repository name.")
     login = hub.login()
     repo = hub.create(name)
-    db.update_project(project["id"], share={"repo": repo, "owner": login, "me": login, "last": None})
+    db.update_project(project["id"], share={"repo": repo, "owner": login, "me": login, "last": None,
+                                            "source": True, "audio": with_audio})
     config.save_user_name(config.get_user_name() if config.has_user_name() else login)
     shutil.rmtree(config.data_dir() / "shared" / project["id"], ignore_errors=True)
     study = Study(db, hub, db.get_project(project["id"]))
@@ -381,7 +458,8 @@ def open_shared(db: DB, hub, address: str) -> str:
         if db.get_project(pid):
             raise ShareError("You already have this project.")
         db.insert_project(pid, _text(meta.get("name"), 120) or "Shared project", _text(meta.get("description"), 500))
-        db.update_project(pid, share={"repo": repo, "owner": _text(meta.get("owner"), 39), "me": login, "last": None})
+        db.update_project(pid, share={"repo": repo, "owner": _text(meta.get("owner"), 39), "me": login, "last": None,
+                                      "source": False})
         config.project_dir(pid).mkdir(parents=True, exist_ok=True)
         final = config.data_dir() / "shared" / pid
         shutil.rmtree(final, ignore_errors=True)

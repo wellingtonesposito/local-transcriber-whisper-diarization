@@ -1,5 +1,5 @@
 {% from "_row_actions.html" import more_menu %}
-{% set lent = project.share and project.share.me != project.share.owner %}  {# shared with you: the owner's files #}
+{% set lent = project.share and not project.share.source %}  {# the originals are on another computer #}
 {% set stage_labels = {'prepare': 'Preparing audio', 'transcribe': 'Transcribing', 'diarize': 'Identifying speakers', 'align': 'Finishing'} %}
 {% set status_labels = {'uploaded': 'Ready', 'queued': 'Queued', 'running': 'Transcribing', 'done': 'Transcribed', 'failed': 'Needs attention', 'cancelled': 'Cancelled'} %}
 {% if media %}

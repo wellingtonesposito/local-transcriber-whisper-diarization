@@ -10,11 +10,14 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from ..core.share import PATHS
 
 MAX_RECORD = 20 * 1024 * 1024
+RELEASE = "audio"  # shared audio is attached to the release of this name
+SLOW = 3600  # seconds allowed for one upload or download
 _REPO = re.compile(r"(?:(?:https://)?github\.com/|git@github\.com:)?([A-Za-z0-9-]{1,39})/([A-Za-z0-9._-]{1,100}?)(?:\.git)?/?")
 _USER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 
@@ -98,6 +101,36 @@ class GitHub:
 
         return {"people": names(f"repos/{repo}/collaborators", ".[].login"),
                 "invited": names(f"repos/{repo}/invitations", ".[].invitee.login")}
+
+    def _assets(self, repo: str) -> list[list[str]] | None:
+        """[name, state] of each file attached to the audio release, or None if there is no release yet."""
+        try:
+            out = _run(["gh", "release", "view", RELEASE, "-R", repo, "--json", "assets",
+                        "--jq", ".assets[] | [.name, .state] | @tsv"], timeout=60)
+        except ShareError as e:
+            if "release not found" in str(e).lower():
+                return None
+            raise
+        return [line.split("\t") for line in out.decode().splitlines()]
+
+    def audio_names(self, repo: str) -> set[str]:
+        return {a[0] for a in self._assets(repo) or [] if a[-1] == "uploaded"}  # a broken upload is sent again
+
+    def audio_upload(self, repo: str, name: str, path: Path) -> None:
+        if self._assets(repo) is None:
+            _run(["gh", "release", "create", RELEASE, "-R", repo, "--title", "Audio",
+                  "--notes", "Audio of the shared recordings."], timeout=120)
+        with tempfile.TemporaryDirectory() as folder:  # the attached file takes the name of the one uploaded
+            copy = Path(folder) / name
+            shutil.copyfile(path, copy)
+            _run(["gh", "release", "upload", RELEASE, str(copy), "-R", repo, "--clobber"], timeout=SLOW)
+
+    def audio_download(self, repo: str, name: str, target: Path) -> None:
+        _run(["gh", "release", "download", RELEASE, "-R", repo, "--pattern", name, "--output", str(target),
+              "--clobber"], timeout=SLOW)
+
+    def audio_delete(self, repo: str, name: str) -> None:
+        _run(["gh", "release", "delete-asset", RELEASE, name, "-R", repo, "--yes"], timeout=120)
 
     def accept_invitation(self, repo: str) -> None:
         """Opening a shared project accepts the invitation to it, if one is waiting."""

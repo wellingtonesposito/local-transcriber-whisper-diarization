@@ -161,7 +161,9 @@ class DB:
     @staticmethod
     def _project(r: dict) -> dict:
         r["settings"] = json.loads(r.get("settings") or "{}")
-        r["share"] = json.loads(r.get("share") or "null")  # None, or {repo, owner, me, last, synced_at}
+        r["share"] = json.loads(r.get("share") or "null")  # None, or {repo, owner, me, last, synced_at, ...}
+        if r["share"]:  # "source": this computer shared the project, so its recordings and transcripts are the originals
+            r["share"].setdefault("source", r["share"]["me"] == r["share"]["owner"])
         return r
 
     def update_project(self, pid: str, **fields: Any) -> None:

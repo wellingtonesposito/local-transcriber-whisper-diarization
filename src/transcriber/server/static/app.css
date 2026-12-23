@@ -453,6 +453,7 @@ ol.how { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 1
 .shareform { display: grid; gap: 12px; max-width: 460px; border-top: 1px solid var(--border); padding-top: 18px; }
 .sharehead { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; font-weight: 600; }
 .twocards h2 { margin-bottom: 8px; }
+.tick.audiotick { margin-bottom: 12px; }
 .rowbtns { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
 .people { list-style: none; margin: 0; padding: 0; }
 .people li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); }

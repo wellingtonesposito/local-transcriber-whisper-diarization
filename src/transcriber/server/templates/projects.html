@@ -14,7 +14,7 @@
     <div class="projwrap">
     <a class="card proj" href="/projects/{{ p.id }}">
       <div class="ico"><svg class="i"><use href="#i-folder"/></svg></div>
-      <div><h3>{{ p.name }}</h3><p>{{ p.description }}</p>{% if p.share %}<span class="tag"><svg class="i"><use href="#i-share"/></svg>{{ 'Shared by ' + p.share.owner if p.share.me != p.share.owner else 'Shared' }}</span>{% endif %}</div>
+      <div><h3>{{ p.name }}</h3><p>{{ p.description }}</p>{% if p.share %}<span class="tag"><svg class="i"><use href="#i-share"/></svg>{{ 'Shared' if p.share.source else 'Shared by ' + p.share.owner }}</span>{% endif %}</div>
       <div>
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ ((p.n_done / p.n_files) * 100) | round | int if p.n_files else 0 }}"><i style="width: {{ ((p.n_done / p.n_files) * 100) | round | int if p.n_files else 0 }}%"></i></div>
         <div class="meta">

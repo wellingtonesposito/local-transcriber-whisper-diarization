@@ -69,3 +69,19 @@ def extract_wav(src: str | Path, dst: str | Path) -> Path:
         raise AudioError(f"ffmpeg could not extract audio from {Path(src).name}: {r.stderr.strip()[-500:]}")
     tmp.replace(dst)
     return dst
+
+
+def compress(src: str | Path, dst: str | Path) -> Path:
+    """An audio-only copy for sharing: mono AAC (about 29 MB an hour), with the file's metadata removed."""
+    dst = Path(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_suffix(".part.m4a")
+    cmd = [ffmpeg_exe(), "-nostdin", "-y", "-hide_banner", "-loglevel", "error", "-i", str(src), "-vn", "-sn", "-dn",
+           "-map_metadata", "-1", "-map_chapters", "-1", "-ac", "1", "-c:a", "aac", "-b:a", "64k",
+           "-movflags", "+faststart", "-f", "ipod", str(tmp)]
+    r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+    if r.returncode != 0:
+        tmp.unlink(missing_ok=True)
+        raise AudioError(f"ffmpeg could not copy the audio of {Path(src).name}: {r.stderr.strip()[-500:]}")
+    tmp.replace(dst)
+    return dst

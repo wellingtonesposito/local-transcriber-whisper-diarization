@@ -157,14 +157,20 @@ data agreements allow this study's data to be stored on GitHub.
 
 - **Share** (on the project) creates the repository. Then add colleagues by GitHub username.
 - **Uploaded:** transcripts (with speaker names), the codebook and sets, coded passages and memos. **Never uploaded:**
-  recordings, tokens, the database, exports and backups.
+  video, original recordings, tokens, the database, exports and backups.
+- **Include audio** (off unless you tick it) also uploads an audio-only copy of each recording, about 29 MB an hour,
+  without the file's metadata. Colleagues download it with **Open a shared project** or **Get changes**, and can listen
+  while they code. Voices identify people, so check that consent and ethics approval cover it. The audio is attached to
+  the repository's release named `audio`, not committed, so turning it off or deleting a transcript removes it from
+  GitHub on your next **Send**. Colleagues keep what they already downloaded.
 - A colleague uses **Open a shared project** on the Projects page and enters `owner/name`.
 - **Send changes** and **Get changes** move work between you. Changes to different things combine. If you both changed the
   same thing, you choose yours, theirs, or an edited version.
-- Only the person who shared the project can change transcripts and recordings; colleagues code and write memos. The app
-  enforces this. GitHub itself gives collaborators write access to a personal repository.
-- Send recordings by another route. **Attach recording** (on the transcript page) accepts only the exact file that was
-  transcribed. Coding works without it.
+- Transcripts and recordings change only on the computer that shared the project; everyone else (including you on a
+  second computer) codes and writes memos. The app enforces this. GitHub itself gives collaborators write access to a
+  personal repository.
+- To give a colleague the video or original file, send it another way. **Attach recording** (on a transcript page with
+  nothing to play) accepts only the exact file that was transcribed. Coding works without it.
 
 Git keeps history: text you remove stays in the repository's past until you rewrite that history. Colleagues also keep
 what they have already received, including transcripts you later delete. A public repository is refused.

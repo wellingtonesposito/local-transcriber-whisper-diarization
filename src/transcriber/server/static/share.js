@@ -8,7 +8,7 @@
       const url = "/api/projects/" + pid + "/share";
       const count = (n, one, many) => n + " " + (n === 1 ? one : many);
       return {
-        s: null, busy: false, name: "", allowed: false, username: "", note: "",
+        s: null, busy: false, name: "", allowed: false, audio: false, username: "", note: "",
         clashes: null, picks: {}, edits: {}, waiting: "",
 
         async load() {
@@ -24,7 +24,10 @@
           if (p.sets) parts.push(count(p.sets, "set", "sets"));
           if (p.codings) parts.push(count(p.codings, "coded passage", "coded passages"));
           if (p.transcripts) parts.push(count(p.transcripts, "transcript", "transcripts"));
-          return parts.length ? parts.join(", ") + " to send." : "You have nothing new to send.";
+          if (p.recordings && this.s.audio) parts.push("audio of " + count(p.recordings, "recording", "recordings"));
+          const removal = p.recordings && !this.s.audio ? "Sending will remove the audio from GitHub." : "";
+          if (parts.length) return [parts.join(", ") + " to send.", removal].join(" ").trim();
+          return removal || "You have nothing new to send.";
         },
         when(seconds) { return new Date(seconds * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }); },
 
@@ -36,9 +39,18 @@
           finally { this.busy = false; }
         },
         async start() {
-          const d = await this.run("POST", "", { name: this.name.trim(), allowed: this.allowed });
+          const d = await this.run("POST", "", { name: this.name.trim(), allowed: this.allowed, audio: this.audio });
           if (d) { this.s = d; toast("Shared. Add the people who should work on it."); }
           else this.load();
+        },
+        async setAudio(event) {
+          const on = event.target.checked;
+          if (on && !confirm("Upload the audio of each recording to GitHub?\n\nVoices identify people. Colleagues keep what they download.")) {
+            event.target.checked = false;
+            return;
+          }
+          const d = await this.run("PUT", "/audio", { on });
+          if (d) this.s = d; else event.target.checked = !on;
         },
         async add() {
           const d = await this.run("POST", "/people", { username: this.username });
@@ -57,10 +69,17 @@
           this.s = d.status;
           if (d.clashes) { this.ask(d.clashes, action); return; }
           this.clashes = null;
+          const extra = [];
+          if (d.audio_sent) extra.push("Uploaded audio of " + count(d.audio_sent, "recording", "recordings") + ".");
+          if (d.audio_removed) extra.push("Removed audio of " + count(d.audio_removed, "recording", "recordings") + ".");
+          if (d.audio_received) extra.push("Downloaded audio of " + count(d.audio_received, "recording", "recordings") + ".");
+          if (d.audio_missing) extra.push("Some audio could not be downloaded. Try Get changes again.");
+          let text;
           if (action === "send") {
-            toast(d.sent || d.received ? "Sent " + count(d.sent, "change", "changes") + (d.received ? ", received " + d.received : "") + "." : "Nothing new to send.");
+            text = d.sent || d.received ? "Sent " + count(d.sent, "change", "changes") + (d.received ? ", received " + d.received : "") + "." : "";
             this.note = "";
-          } else toast(d.received ? "Received " + count(d.received, "change", "changes") + "." : "Nothing new.");
+          } else text = d.received ? "Received " + count(d.received, "change", "changes") + "." : "";
+          toast([text, ...extra].join(" ").trim() || (action === "send" ? "Nothing new to send." : "Nothing new."));
         },
         get() { return this.sync("get"); },
         send() { return this.sync("send"); },

@@ -29,7 +29,7 @@ def register(web: Web) -> None:
 
     def readonly(pid: str) -> bool:
         share = web.db.get_project(pid)["share"]
-        return bool(share and share["me"] != share["owner"])
+        return bool(share and not share["source"])
 
     # ---- the document the review page shows -------------------------------------------------
     def document(m: dict, version: str = "revised") -> dict:
@@ -201,16 +201,16 @@ def register(web: Web) -> None:
         if m["status"] != "done":
             return RedirectResponse(f"/projects/{m['project_id']}", status_code=303)
         web.db.update_media(mid, opened_at=time.time())  # for "Recent" in the sidebar
-        has_recording = sharing.recording_path(m).exists()
+        path = sharing.playable_path(m)
         return web.page(request, "review.html", media=m, project=web.get_project_or_404(m["project_id"]),
-                        exporters=get_exporters().values(), nav_sub="transcripts", has_recording=has_recording,
-                        is_video=has_recording and m["ext"] in VIDEO_EXTS)
+                        exporters=get_exporters().values(), nav_sub="transcripts", has_recording=path is not None,
+                        is_video=path == sharing.recording_path(m) and m["ext"] in VIDEO_EXTS)
 
     @app.get("/media/{mid}/file")
     def media_file(mid: str):
         m = web.get_media_or_404(mid)
-        path = config.media_dir(m["project_id"], mid) / f"original{m['ext']}"
-        if not path.exists():
+        path = sharing.playable_path(m)
+        if not path:
             raise HTTPException(404, "Media file missing")
         return FileResponse(path)  # Starlette serves HTTP Range requests, so seeking works
 

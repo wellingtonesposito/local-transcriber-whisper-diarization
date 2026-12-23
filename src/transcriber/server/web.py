@@ -28,10 +28,10 @@ class Web:
         return p
 
     def require_owner(self, pid: str) -> None:
-        """In a shared project only its owner changes recordings and transcripts."""
+        """In a shared project recordings and transcripts change only on the computer that shared it."""
         share = (self.db.get_project(pid) or {}).get("share")
-        if share and share["me"] != share["owner"]:
-            raise HTTPException(403, f"Only {share['owner']}, who shared this project, can change its transcripts.")
+        if share and not share["source"]:
+            raise HTTPException(403, f"Transcripts can only be changed on the computer {share['owner']} shared this project from.")
 
     def get_media_or_404(self, mid: str) -> dict:
         m = self.db.get_media(mid)
