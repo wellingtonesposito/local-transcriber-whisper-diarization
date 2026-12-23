@@ -149,6 +149,21 @@ and drag them to reorder, nest or merge, as in the codebook. The audio plays wit
 Codes stay on their words when you correct the text or change speakers. Removing coded words removes the code with them
 (**Undo** brings both back). Deleting a transcript keeps the quoted passages in a list in the coding view.
 
+### Importing transcripts and survey answers
+
+**Import** on the Transcripts screen brings in material made elsewhere. It is coded like any transcript, without audio.
+
+- **Transcripts:** TXT, DOCX, VTT or SRT. Speaker labels (`Name:`), timestamps and the table layout this app and NVivo
+  export are recognised; you see what was found before anything is added. Files without times show none.
+- **Survey answers:** a CSV with one row per person. Say which column is the participant ID, which are questions and
+  which are attributes (such as role). Columns marked **Skip** are not stored, and ones that look like names or email
+  addresses start that way. Each question becomes its own item and opens in a grid: **↑ ↓** to move between answers,
+  **1–9** to put a code on the answer (or on the words you selected), **Enter** to search for or create a code.
+  Attributes can filter the Excerpts page and form the columns of **By attribute**.
+
+The imported file itself is not kept; to change something, delete the item and import it again. Attributes are in the
+CSV, Word and JSON exports but not in `.qdpx`.
+
 ### Excerpts and comparisons
 
 Each project has an **Excerpts** page (in the sidebar).

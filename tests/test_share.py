@@ -389,3 +389,25 @@ def test_the_owner_on_a_second_computer_cannot_remove_the_originals(people, stud
         assert set(before) <= set(repo_files(study)) and attached(study) == [f"{study['mid']}.m4a"]
     finally:
         laptop.close()
+
+
+def test_surveys_and_imported_transcripts_travel(people, study):
+    ana, bo, _ = people
+    pid, url = study["pid"], f"/api/projects/{study['pid']}/share"
+    csv_data = "id,role,hardest\nP1,staff,Paying for faster internet out of my own pocket.\n"
+    got = ana.ok("post", f"/api/projects/{pid}/import/survey", params={"filename": "s.csv", "roles": '["id","attribute","question"]'},
+                 content=csv_data.encode())
+    text = ana.ok("post", f"/api/projects/{pid}/import/transcript", params={"filename": "n.txt", "apply": "true"},
+                  content=b"Ana: Notes from the call.")
+    ana.ok("post", f"{url}/send", json={})
+    bo.ok("post", f"{url}/get", json={})
+    (mid,) = got["ids"]
+    assert bo.ok("get", f"/api/media/{mid}/survey")["rows"][0]["attrs"] == {"role": "staff"}
+    assert bo.ok("get", f"/api/media/{text['id']}/transcript")["silent"]
+    assert bo.get(f"/media/{text['id']}/file").status_code == 404
+    assert bo.post(f"/api/projects/{pid}/import/transcript", params={"filename": "n.txt"}, content=b"x").status_code == 403
+    code = bo.ok("post", f"/api/projects/{pid}/codes", json={"name": "Cost"})["result"]
+    bo.ok("post", f"/api/media/{mid}/codings", json={"code_id": code, "start_id": 0, "start_word": 0, "end_id": 0, "end_word": 2})
+    bo.ok("post", f"{url}/send", json={})
+    ana.ok("post", f"{url}/get", json={})
+    assert [c["quote"] for c in ana.ok("get", f"/api/media/{mid}/coding")["codings"]] == ["Paying for faster"]

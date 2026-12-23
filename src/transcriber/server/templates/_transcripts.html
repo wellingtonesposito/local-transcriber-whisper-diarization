@@ -18,30 +18,33 @@
     <button class="btn sm" x-on:click="$store.dlg.show({{ {'projectId': project.id, 'mediaIds': done_ids, 'count': done_ids | length, 'name': project.name} | tojson | forceescape }})"><svg class="i"><use href="#i-down"/></svg>Export all</button>
   </div>
   {% for m in items %}
-  <div class="frow" data-media="{{ m.id }}" data-status="{{ m.status }}" x-show="show({{ 'true' if m.state == 'reviewed' else 'false' }}, {{ 'true' if m.coded else 'false' }})">
+  {% set survey = m.kind == 'survey' %}
+  <div class="frow" data-media="{{ m.id }}" data-status="{{ m.status }}" x-show="{% if survey %}filter !== 'todo' && filter !== 'reviewed' && {% endif %}show({{ 'true' if m.state == 'reviewed' else 'false' }}, {{ 'true' if m.coded else 'false' }})">
     <div class="fic"><svg class="i"><use href="#i-doc"/></svg></div>
     <div style="min-width:0">
       <div class="fname" title="{{ m.filename }}"><a href="/media/{{ m.id }}">{{ m.filename }}</a></div>
-      <div class="fmeta num">{{ m.duration | duration }}{% if m.info.language %} · {{ m.info.language | upper }}{% endif %}{% if m.speaker_names %} · {{ m.speaker_names[:3] | join(', ') }}{% if m.speaker_names | length > 3 %} +{{ m.speaker_names | length - 3 }}{% endif %}{% endif %}</div>
+      <div class="fmeta num">{% if survey %}Survey question · {{ m.info.segments }} answer{{ '' if m.info.segments == 1 else 's' }}{% elif m.kind %}Imported {{ m.ext[1:] | upper }}{% else %}{{ m.duration | duration }}{% endif %}{% if m.info.language %} · {{ m.info.language | upper }}{% endif %}{% if m.speaker_names and not survey %} · {{ m.speaker_names[:3] | join(', ') }}{% if m.speaker_names | length > 3 %} +{{ m.speaker_names | length - 3 }}{% endif %}{% endif %}</div>
     </div>
     <div class="fstat">
       <div class="tags">
-        <a class="pill {{ state_class[m.state] }}" href="/media/{{ m.id }}" title="Open in Revise">{{ state_labels[m.state] }}</a>
+        {% if not survey %}<a class="pill {{ state_class[m.state] }}" href="/media/{{ m.id }}" title="Open in Revise">{{ state_labels[m.state] }}</a>{% endif %}
         <a class="pill {{ 'done' if m.coded else 'queued' }}" href="/media/{{ m.id }}?mode=code" title="Open in Code">{{ 'Coded' if m.coded else 'To code' }}</a>
       </div>
-      <div class="msg">{% if m.edits %}{{ m.edits }} edit{{ '' if m.edits == 1 else 's' }}{% else %}No edits yet{% endif %}</div>
+      <div class="msg">{% if survey %}{% elif m.edits %}{{ m.edits }} edit{{ '' if m.edits == 1 else 's' }}{% else %}No edits yet{% endif %}</div>
     </div>
     <div class="fact">
-      <a class="btn sm {{ 'primary' if m.state != 'reviewed' }}" href="/media/{{ m.id }}">{{ 'Open' if m.state == 'reviewed' else 'Review' }}</a>
+      {% if survey %}<a class="btn sm {{ 'primary' if not m.coded }}" href="/media/{{ m.id }}">Code</a>
+      {% else %}<a class="btn sm {{ 'primary' if m.state != 'reviewed' }}" href="/media/{{ m.id }}">{{ 'Open' if m.state == 'reviewed' else 'Review' }}</a>{% endif %}
       <a class="btn sm ghost" href="/media/{{ m.id }}/text">View text</a>
       <button class="btn sm ghost" x-on:click="$store.dlg.show({{ {'projectId': project.id, 'mediaIds': [m.id], 'count': 1, 'name': m.filename} | tojson | forceescape }})">Export</button>
       {{ pin_button('media', m.id, m.pinned) }}
       {% call more_menu(m.filename) %}
-        <button type="button" x-on:click="$store.app.setReviewed('{{ m.id }}', {{ 'false' if m.state == 'reviewed' else 'true' }})">{{ 'Mark to review' if m.state == 'reviewed' else 'Mark reviewed' }}</button>
+        {% if not survey %}<button type="button" x-on:click="$store.app.setReviewed('{{ m.id }}', {{ 'false' if m.state == 'reviewed' else 'true' }})">{{ 'Mark to review' if m.state == 'reviewed' else 'Mark reviewed' }}</button>{% endif %}
         <button type="button" x-on:click="$store.app.setCoded('{{ m.id }}', {{ 'false' if m.coded else 'true' }})">{{ 'Mark to code' if m.coded else 'Mark coded' }}</button>
         {% if not lent %}
         <button type="button" x-on:click="$store.rename.open('{{ m.id }}', {{ m.filename | tojson | forceescape }})">Rename</button>
-        <button type="button" class="danger" x-on:click="$store.app.deleteTranscript('{{ m.id }}', {{ m.filename | tojson | forceescape }}, {{ coded_counts.get(m.id, 0) }})">Delete transcript</button>
+        {% if m.kind %}<button type="button" class="danger" x-on:click="$store.app.removeMedia('{{ m.id }}', {{ m.filename | tojson | forceescape }}, true, {{ coded_counts.get(m.id, 0) }})">Delete</button>
+        {% else %}<button type="button" class="danger" x-on:click="$store.app.deleteTranscript('{{ m.id }}', {{ m.filename | tojson | forceescape }}, {{ coded_counts.get(m.id, 0) }})">Delete transcript</button>{% endif %}
         {% endif %}
       {% endcall %}
     </div>
@@ -51,7 +54,8 @@
 {% else %}
 <div class="card empty" style="padding: 40px 20px">
   <h2 style="margin-bottom:6px">No transcripts yet</h2>
-  <p style="margin:0 0 16px">Transcribed recordings appear here, ready to review and export.</p>
+  <p style="margin:0 0 16px">Transcribed recordings and imported files appear here.</p>
   <a class="btn primary" href="/projects/{{ project.id }}">Go to recordings</a>
+  {% if not lent %}<button type="button" class="btn" x-data x-on:click="$dispatch('open-import')">Import</button>{% endif %}
 </div>
 {% endif %}

@@ -21,7 +21,7 @@ def register(web: Web) -> None:
         rev = documents.load_revision(m) if m["status"] == "done" else None
         if rev is None:
             return None
-        return analysis.build_doc(m["id"], m["filename"], rev, web.db.list_codings(m["id"]))
+        return analysis.build_doc(m["id"], m["filename"], rev, web.db.list_codings(m["id"]), m["meta"])
 
     def docs_of(pid: str) -> list[analysis.Doc]:
         found = (doc_of(m) for m in sorted(web.db.list_media(pid), key=lambda m: m["filename"].lower()))
@@ -35,7 +35,8 @@ def register(web: Web) -> None:
         ids = lambda key: [i for i in (q.get(key) or "").split(",") if i]  # noqa: E731
         return analysis.Question(any=ids("any"), all=ids("all"), none=ids("none"), unit=unit,
                                  media=q.get("media") or "", speaker=q.get("speaker") or "",
-                                 coder=q.get("coder") or "", set=q.get("set") or "")
+                                 coder=q.get("coder") or "", set=q.get("set") or "",
+                                 attrs={k[2:]: v for k, v in q.items() if k.startswith("a.") and v})
 
     def download(data: bytes, media_type: str, name: str) -> Response:
         return Response(data, media_type=media_type,
@@ -50,7 +51,7 @@ def register(web: Web) -> None:
         return web.page(request, "excerpts.html", project=web.get_project_or_404(pid), nav_sub="excerpts")
 
     @app.get("/api/projects/{pid}/excerpts")
-    def excerpts(request: Request, pid: str, view: str = "passages"):
+    def excerpts(request: Request, pid: str, view: str = "passages", by: str = ""):
         web.get_project_or_404(pid)
         book, docs, q = web.db.load_codebook(pid), docs_of(pid), question(request)
         codes = [{"id": c.id, "name": c.name, "depth": depth, "path": list(book.path(c)), "color": book.shown_color(c)}
@@ -59,13 +60,17 @@ def register(web: Web) -> None:
                "transcripts": [{"id": d.id, "name": d.name} for d in docs],
                "speakers": sorted({t.speaker for d in docs for t in d.turns}),
                "coders": sorted({p.by for d in docs for p in d.passages if p.by}),
-               "coded": sum(len(d.passages) for d in docs)}
+               "coded": sum(len(d.passages) for d in docs),
+               "attributes": {k: sorted({t.attrs[k] for d in docs for t in d.turns if k in t.attrs})
+                              for k in sorted({k for d in docs for t in d.turns for k in t.attrs})}}
         if view == "passages":
             groups = analysis.search(docs, book, q)
             out["total"] = len(groups)
             out["passages"] = [analysis.card(doc, book, q, group) for doc, group in groups[:CARDS]]
         elif view in ("media", "speaker"):
             out["table"] = analysis.spread(docs, book, q, view)
+        elif view == "attribute":
+            out["table"] = analysis.spread(docs, book, q, "attr:" + (by or next(iter(out["attributes"]), "")))
         elif view == "together":
             out["matrix"] = analysis.crossing(docs, book, q)
         else:
@@ -107,7 +112,7 @@ def register(web: Web) -> None:
             data = coded_export.transcript_json(book, doc)
         else:
             data = coded_export.transcript_docx(book, doc)
-        stem = m["filename"].rsplit(".", 1)[0]
+        stem = documents.stem(m)
         return download(data, TYPES[format], f"{stem} coded.{format}")
 
     @app.get("/api/projects/{pid}/export.qdpx")

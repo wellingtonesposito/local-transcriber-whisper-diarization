@@ -1,10 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Transcripts · {{ project.name }} · Transcriber{% endblock %}
+{% block scripts %}<script src="{{ asset('imports.js') }}"></script>{% endblock %}
 {% block content %}
+{% set lent = project.share and not project.share.source %}
 <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <span>Transcripts</span></div>
 <div class="head">
   <div class="grow"><h1>Transcripts</h1><div class="sub">Check, correct, code and export the transcripts in {{ project.name }}.</div></div>
   <a class="btn" href="/projects/{{ project.id }}"><svg class="i"><use href="#i-audio"/></svg>Recordings</a>
+  {% if not lent %}<button type="button" class="btn" x-data x-on:click="$dispatch('open-import')"><svg class="i"><use href="#i-up"/></svg>Import</button>{% endif %}
 </div>
 
 <div x-data="{ filter: 'all', show(reviewed, coded) { return { all: true, todo: !reviewed, reviewed: reviewed, tocode: !coded, coded: coded }[this.filter]; } }">
@@ -13,5 +16,6 @@
   </div>
 </div>
 
+{% if not lent %}{% include "_import_modal.html" %}{% endif %}
 {% include "_export_modal.html" %}
 {% endblock %}

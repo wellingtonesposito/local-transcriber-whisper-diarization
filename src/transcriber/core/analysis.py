@@ -21,6 +21,7 @@ class Turn:
     end: float
     first: int  # position of its first word in the transcript
     last: int
+    attrs: dict = field(default_factory=dict)  # survey answers: role, group...
 
 
 @dataclass
@@ -46,6 +47,7 @@ class Doc:
     words: list[str]
     turns: list[Turn]
     passages: list[Passage]
+    timed: bool = True  # False for imports without times
     _together: dict = field(default_factory=dict, repr=False)
 
     def together(self, unit: str) -> dict[str, set[str]]:
@@ -56,8 +58,10 @@ class Doc:
         return self._together[unit]
 
 
-def build_doc(media_id: str, name: str, rev: Revision, codings: list[dict]) -> Doc:
+def build_doc(media_id: str, name: str, rev: Revision, codings: list[dict], meta: dict | None = None) -> Doc:
     """A transcript as analysis sees it. `codings` are database rows; unplaced ones are left out."""
+    meta = meta or {}
+    attributes = meta.get("attributes") or {}
     words: list[str] = []
     turns: list[Turn] = []
     turn_of: list[int] = []
@@ -67,7 +71,8 @@ def build_doc(media_id: str, name: str, rev: Revision, codings: list[dict]) -> D
         if x.deleted or not x.words:
             continue
         if x.speaker != previous:
-            turns.append(Turn(rev.speakers.get(x.speaker) or x.speaker, x.start, x.end, len(words), len(words)))
+            turns.append(Turn(rev.speakers.get(x.speaker) or x.speaker, x.start, x.end, len(words), len(words),
+                              attributes.get(x.speaker) or {}))
             previous = x.speaker
         for w in x.words:
             where[w.id] = len(words)
@@ -85,7 +90,11 @@ def build_doc(media_id: str, name: str, rev: Revision, codings: list[dict]) -> D
             list(dict.fromkeys(turns[t].speaker for t in touched)), row["start_time"] or turns[touched[0]].start,
             row["end_time"] or turns[touched[-1]].end, row["quote"]))
     passages.sort(key=lambda p: (p.words[0], p.words[-1]))
-    return Doc(media_id, name, words, turns, passages)
+    return Doc(media_id, name, words, turns, passages, meta.get("timed", True))
+
+
+def attributes_of(doc: Doc, passage: Passage) -> list[dict]:
+    return [doc.turns[t].attrs for t in passage.turns]
 
 
 def family(book: Codebook, code_id: str) -> set[str]:
@@ -108,6 +117,7 @@ class Question:
     speaker: str = ""
     coder: str = ""
     set: str = ""
+    attrs: dict[str, str] = field(default_factory=dict)  # survey attributes to match, e.g. {"role": "lead"}
 
 
 def _pool(doc: Doc, book: Codebook, q: Question) -> dict[str, Passage]:
@@ -116,9 +126,10 @@ def _pool(doc: Doc, book: Codebook, q: Question) -> dict[str, Passage]:
     return {p.id: p for p in doc.passages if p.code_id in known and (not q.coder or p.by == q.coder)}
 
 
-def _listed(book: Codebook, q: Question, p: Passage) -> bool:
+def _listed(doc: Doc, book: Codebook, q: Question, p: Passage) -> bool:
     chosen = next((s for s in book.sets if s.id == q.set), None)
-    return (not chosen or p.code_id in chosen.code_ids) and (not q.speaker or q.speaker in p.speakers)
+    return ((not chosen or p.code_id in chosen.code_ids) and (not q.speaker or q.speaker in p.speakers)
+            and all(any(a.get(k) == v for a in attributes_of(doc, p)) for k, v in q.attrs.items()))
 
 
 def search(docs: list[Doc], book: Codebook, q: Question) -> list[tuple[Doc, list[Passage]]]:
@@ -134,7 +145,7 @@ def search(docs: list[Doc], book: Codebook, q: Question) -> list[tuple[Doc, list
         pool, together = _pool(doc, book, q), doc.together(q.unit)
         matched = []
         for p in doc.passages:
-            if p.id not in pool or not _listed(book, q, p) or (wanted and p.code_id not in wanted):
+            if p.id not in pool or not _listed(doc, book, q, p) or (wanted and p.code_id not in wanted):
                 continue
             nearby = {pool[i].code_id for i in together[p.id] if i in pool}
             if (any_of and not nearby & any_of) or not all(nearby & f for f in all_of) or nearby & none_of:
@@ -176,8 +187,10 @@ def card(doc: Doc, book: Codebook, q: Question, group: list[Passage]) -> dict:
     matched = {p.id for p in group}
     # other codes on the same words are part of the picture too
     also = [p for p in _pool(doc, book, q).values()
-            if p.id not in matched and marked & set(p.words) and _listed(book, q, p)]
-    return {"media_id": doc.id, "media": doc.name, "at": group[0].id, "start": min(p.start for p in group),
+            if p.id not in matched and marked & set(p.words) and _listed(doc, book, q, p)]
+    attrs = {k: v for t in turns for k, v in doc.turns[t].attrs.items()}
+    return {"media_id": doc.id, "media": doc.name, "at": group[0].id, "attrs": attrs,
+            "start": min(p.start for p in group) if doc.timed else None,
             "speakers": list(dict.fromkeys(s for p in group for s in p.speakers)),
             "before": low > doc.turns[turns[0]].first, "after": high < doc.turns[turns[-1]].last, "pieces": pieces,
             "codes": list(dict.fromkeys(p.code_id for p in [*group, *also])),
@@ -186,11 +199,22 @@ def card(doc: Doc, book: Codebook, q: Question, group: list[Passage]) -> dict:
 
 
 def spread(docs: list[Doc], book: Codebook, q: Question, by: str) -> dict:
-    """Coded passages per code (subcodes included) in each transcript (by="media") or for each speaker."""
+    """Coded passages per code (subcodes included): in each transcript (by="media"), for each speaker, or for
+    each value of a survey attribute (by="attr:role")."""
     chosen = next((s for s in book.sets if s.id == q.set), None)
-    pool = [p for d in docs if not q.media or d.id == q.media
-            for p in _pool(d, book, q).values() if _listed(book, q, p)]
-    if by == "media":
+    pool, where = [], {}
+    for d in docs:
+        if not q.media or d.id == q.media:
+            for p in _pool(d, book, q).values():
+                if _listed(d, book, q, p):
+                    pool.append(p)
+                    where[p.id] = d
+    if by.startswith("attr:"):
+        key = by[5:]
+        values = sorted({t.attrs[key] for d in docs for t in d.turns if key in t.attrs})
+        columns = [{"key": v, "name": v} for v in values]
+        keys = lambda p: {a.get(key) for a in attributes_of(where[p.id], p)}  # noqa: E731
+    elif by == "media":
         columns = [{"key": d.id, "name": d.name} for d in docs if not q.media or d.id == q.media]
         keys = lambda p: [p.media_id]  # noqa: E731
     else:
@@ -214,11 +238,11 @@ def crossing(docs: list[Doc], book: Codebook, q: Question) -> dict:
     A code and its own subcode are not a pair (None).
     """
     present = {p.code_id for d in docs if not q.media or d.id == q.media
-               for p in _pool(d, book, q).values() if _listed(book, q, p)}
+               for p in _pool(d, book, q).values() if _listed(d, book, q, p)}
     codes = [(c, depth) for c, depth in book.tree() if family(book, c.id) & present]
     kin = {c.id: family(book, c.id) for c, _ in codes}
     cells: list[list[int | None]] = [[None] * len(codes) for _ in codes]
-    base = dict(unit=q.unit, media=q.media, speaker=q.speaker, coder=q.coder, set=q.set)
+    base = dict(unit=q.unit, media=q.media, speaker=q.speaker, coder=q.coder, set=q.set, attrs=q.attrs)
     for i, (a, _) in enumerate(codes):
         cells[i][i] = len(search(docs, book, Question(all=[a.id], **base)))
         for j in range(i + 1, len(codes)):

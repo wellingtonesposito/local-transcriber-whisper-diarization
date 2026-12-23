@@ -20,6 +20,7 @@ from ..core import audio
 from ..core.codebook import CodebookError, clean_color
 from ..core.model import Transcript
 from ..core.render import ExportOptions
+from ..core.imports import TRANSCRIPT_EXTS
 from ..core.revision import Revision
 from ..core.share import FORMAT, codebook_from, codebook_records, dump, is_transcript, merge
 from ..exporters import txt
@@ -103,6 +104,8 @@ def export(db: DB, project: dict) -> dict:
         base = f"transcripts/{m['id']}"
         records[f"{base}/info.json"] = {"id": m["id"], "filename": m["filename"], "ext": m["ext"],
                                         "duration": m["duration"], "size": m["size"], "sha256": recording_hash(m)}
+        if m["kind"]:
+            records[f"{base}/info.json"].update(kind=m["kind"], meta=m["meta"])
         if project["share"].get("audio") and playable_path(m):
             records[f"{base}/info.json"]["audio"] = True
         records[f"{base}/transcript.json"] = json.loads(original.read_text(encoding="utf-8"))
@@ -126,6 +129,7 @@ def _files(records: dict, project: dict) -> dict[str, bytes]:
             base = path.rsplit("/", 1)[0]
             original = Transcript.from_dict(records[f"{base}/transcript.json"])
             original.media["filename"] = records[f"{base}/info.json"]["filename"]
+            original.media["timed"] = (records[f"{base}/info.json"].get("meta") or {}).get("timed", True)
             files[f"{base}/text.txt"] = txt.render(Revision.from_dict(revision).to_transcript(original), None,
                                                    ExportOptions(merge_turns=True))
     return files
@@ -166,6 +170,20 @@ def _clean_codebook(records: dict) -> dict:
     return out
 
 
+def _clean_meta(meta) -> dict:
+    """Only the shapes the app itself writes: whether there are times, and each survey answer's attributes."""
+    if not isinstance(meta, dict):
+        return {}
+    out: dict = {}
+    if "timed" in meta:
+        out["timed"] = bool(meta["timed"])
+    attributes = meta.get("attributes")
+    if isinstance(attributes, dict):
+        out["attributes"] = {str(spk)[:20]: {str(k)[:60]: str(v)[:100] for k, v in a.items()}
+                             for spk, a in attributes.items() if isinstance(a, dict)}
+    return out
+
+
 def apply(db: DB, project: dict, records: dict, mine: dict, known: dict, owner: bool) -> None:
     """Bring the database and transcript files in line with `records`."""
     pid = project["id"]
@@ -186,18 +204,19 @@ def apply(db: DB, project: dict, records: dict, mine: dict, known: dict, owner: 
         mid = path.split("/")[1]
         base = f"transcripts/{mid}"
         original, revision = records.get(f"{base}/transcript.json"), records.get(f"{base}/revision.json")
-        ext = str(info.get("ext") or "")
-        if not original or not revision or ext not in MEDIA_EXTS:
+        ext, kind = str(info.get("ext") or ""), str(info.get("kind") or "")
+        allowed = MEDIA_EXTS if not kind else {*TRANSCRIPT_EXTS, ".csv"}
+        if not original or not revision or ext not in allowed or kind not in ("", "import", "survey"):
             continue
         Transcript.from_dict(original), Revision.from_dict(revision)  # reject damaged files before writing
         m = db.get_media(mid)
         if m and m["project_id"] != pid:
             raise ShareError("A file in this shared project is already part of another project here.")
-        filename = safe_filename(_text(info.get("filename"), 200))
+        filename = safe_filename(_text(info.get("filename"), 200).replace("/", "-"))
         if not m:
             db.create_media(mid, pid, filename, ext)
         db.update_media(mid, filename=filename, duration=_number(info.get("duration")), status="done",
-                        size=int(info.get("size") or 0), summary="")
+                        size=int(info.get("size") or 0), summary="", kind=kind, meta=_clean_meta(info.get("meta")))
         folder = documents.folder(db.get_media(mid))
         folder.mkdir(parents=True, exist_ok=True)
         if not recording_path(db.get_media(mid)).exists():

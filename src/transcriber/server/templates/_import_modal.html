@@ -1,0 +1,51 @@
+<div x-data="importer('{{ project.id }}')" x-on:open-import.window="show()" x-on:keydown.escape.window="open = false">
+  <div class="scrim" x-show="open" x-cloak x-on:click.self="open = false" role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <div class="modal small importbox">
+      <h2 id="import-title">Import</h2>
+      <div class="seg-ctl" role="group" aria-label="What to import">
+        <button type="button" x-bind:class="{ on: kind === 'transcript' }" x-on:click="choose('transcript')">Transcript</button>
+        <button type="button" x-bind:class="{ on: kind === 'survey' }" x-on:click="choose('survey')">Survey answers</button>
+      </div>
+
+      <label class="filepick">
+        <input type="file" x-ref="file" x-bind:accept="kind === 'survey' ? '.csv,text/csv' : '.txt,.docx,.vtt,.srt'" x-on:change="picked($event.target.files[0])">
+        <span class="muted small" x-text="kind === 'survey' ? 'A CSV file, one row per person' : 'TXT, DOCX, VTT or SRT'"></span>
+      </label>
+      <p class="notice" x-show="error" x-text="error"></p>
+
+      <template x-if="preview && kind === 'transcript'">
+        <div>
+          <p><b x-text="preview.lines"></b> paragraphs ·
+            <span x-text="preview.speakers.length ? 'Speakers: ' + preview.speakers.join(', ') : 'No speaker names found'"></span> ·
+            <span x-text="preview.timed ? 'with times' : 'no times'"></span></p>
+          <div class="sample">
+            <template x-for="(s, i) in preview.sample" x-bind:key="i"><p><b x-show="s.speaker" x-text="s.speaker + ':'"></b> <span x-text="s.text"></span></p></template>
+          </div>
+        </div>
+      </template>
+
+      <template x-if="preview && kind === 'survey'">
+        <div>
+          <p><b x-text="preview.rows"></b> rows. What is each column?</p>
+          <div class="columns">
+            <template x-for="(c, i) in preview.columns" x-bind:key="i">
+              <div class="colrow">
+                <div><b x-text="c.name"></b><div class="muted small" x-text="c.samples.join(' · ')"></div></div>
+                <select x-model="c.role" x-bind:aria-label="'Role of ' + c.name">
+                  <option value="id">Participant ID</option><option value="question">Question</option>
+                  <option value="attribute">Attribute</option><option value="skip">Skip</option>
+                </select>
+              </div>
+            </template>
+          </div>
+          <p class="muted small">Skipped columns are not stored.</p>
+        </div>
+      </template>
+
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:18px">
+        <button type="button" class="btn" x-on:click="open = false">Cancel</button>
+        <button type="button" class="btn primary" x-bind:disabled="!ready || busy" x-on:click="run()" x-text="busy ? 'Working…' : action">Import</button>
+      </div>
+    </div>
+  </div>
+</div>

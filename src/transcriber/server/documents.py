@@ -33,6 +33,11 @@ def _dump(rev: Revision) -> str:
     return json.dumps(rev.to_dict(), ensure_ascii=False)
 
 
+def stem(m: dict) -> str:
+    """The name without its extension. A survey question has none, and may well contain full stops."""
+    return m["filename"] if m.get("kind") == "survey" else Path(m["filename"]).stem
+
+
 def load_original(m: dict) -> Transcript | None:
     f = folder(m) / ORIGINAL
     if not f.exists():

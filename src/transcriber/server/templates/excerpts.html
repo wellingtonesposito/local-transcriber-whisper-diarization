@@ -64,6 +64,12 @@
           <select x-model="q.speaker"><option value="">Anyone</option><template x-for="s in (d ? d.speakers : [])" x-bind:key="s"><option x-bind:value="s" x-text="s"></option></template></select></label>
         <label x-show="d && d.coders.length > 1">Coded by
           <select x-model="q.coder"><option value="">Anyone</option><template x-for="s in (d ? d.coders : [])" x-bind:key="s"><option x-bind:value="s" x-text="s"></option></template></select></label>
+        <template x-for="a in attributeNames" x-bind:key="a">
+          <label><span x-text="a"></span>
+            <select x-model="q.attrs[a]"><option value="">all</option><template x-for="v in d.attributes[a]" x-bind:key="v"><option x-bind:value="v" x-text="v" x-bind:selected="q.attrs[a] === v"></option></template></select></label>
+        </template>
+        <label x-show="view === 'attribute' && attributeNames.length > 1">Columns
+          <select x-model="by"><template x-for="a in attributeNames" x-bind:key="a"><option x-bind:value="a" x-text="a" x-bind:selected="by === a"></option></template></select></label>
         <button type="button" class="btn sm ghost" x-show="narrowed" x-on:click="clear()">Clear</button>
         <label class="tick" x-show="view !== 'passages'"><input type="checkbox" x-model="mainOnly"> Main codes only</label>
       </div>
@@ -75,7 +81,7 @@
         <template x-for="p in d.passages" x-bind:key="p.media_id + p.at">
           <article class="card pad passage">
             <div class="pmeta muted small">
-              <span x-text="p.speakers.join(', ')"></span><span x-text="p.media"></span><span class="num" x-text="time(p.start)"></span>
+              <span x-text="p.speakers.join(', ')"></span><span x-text="Object.values(p.attrs).join(', ')" x-show="Object.keys(p.attrs).length"></span><span x-text="p.media"></span><span class="num" x-show="p.start !== null" x-text="time(p.start)"></span>
               <span x-show="p.coders.length" x-text="'Coded by ' + p.coders.join(', ')"></span>
             </div>
             <a class="quote" x-bind:href="'/media/' + p.media_id + '?mode=code&at=' + p.at" title="Open in the transcript">
@@ -89,7 +95,7 @@
       </div>
     </template>
 
-    <template x-if="(view === 'media' || view === 'speaker') && d && d.table">
+    <template x-if="(view === 'media' || view === 'speaker' || view === 'attribute') && d && d.table">
       <div class="card tablewrap">
         <table class="xtab">
           <thead><tr><th scope="col">Code</th>

@@ -13,5 +13,7 @@ def render(transcript: Transcript, edits: Edits | None, opts: ExportOptions) -> 
     w = csv.writer(buf)
     w.writerow(["start", "end", "start_time", "end_time", "speaker", "text"])
     for c in build_cues(transcript, edits, opts_cues):
-        w.writerow([f"{c.start:.3f}", f"{c.end:.3f}", fmt_ts(c.start, 3), fmt_ts(c.end, 3), c.speaker, c.text])
+        times = [""] * 4 if transcript.media.get("timed") is False else [
+            f"{c.start:.3f}", f"{c.end:.3f}", fmt_ts(c.start, 3), fmt_ts(c.end, 3)]
+        w.writerow([*times, c.speaker, c.text])
     return buf.getvalue().encode("utf-8-sig")  # BOM so Excel detects UTF-8

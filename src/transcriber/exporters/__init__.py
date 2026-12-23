@@ -1,7 +1,7 @@
 """Exporter registry: name -> Exporter. Each renders (transcript, edits, options) to bytes."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable
 
 from ..core.model import Edits, Transcript
@@ -52,4 +52,7 @@ def get_exporters() -> dict[str, Exporter]:
 
 def render(key: str, transcript: Transcript, edits: Edits | None, opts: ExportOptions | None = None) -> tuple[bytes, Exporter]:
     ex = get_exporters()[key]
-    return ex.render(transcript, edits, opts or ExportOptions()), ex
+    opts = opts or ExportOptions()
+    if transcript.media.get("timed") is False:  # imported without times: don't print zeros
+        opts = replace(opts, timestamps=False, merge_turns=False)
+    return ex.render(transcript, edits, opts), ex

@@ -2,7 +2,7 @@
 <template x-if="picker">
   <div class="card picker" role="dialog" aria-label="Code the selected words" x-bind:style="'left:' + picker.x + 'px; top:' + picker.y + 'px'"
        x-on:mouseup.stop x-on:mousedown="$event.target.tagName !== 'INPUT' && $event.preventDefault()">
-    <button type="button" class="pick" x-on:click="playPassage(picker.from, picker.to)"><svg class="i"><use href="#i-play"/></svg><span class="t">Play selection</span></button>
+    <button type="button" class="pick audioonly" x-on:click="playPassage(picker.from, picker.to)"><svg class="i"><use href="#i-play"/></svg><span class="t">Play selection</span></button>
     <input type="text" placeholder="Find or create a code" aria-label="Find or create a code" x-model="picker.query"
            x-on:input="$nextTick(() => placePicker())" x-on:keydown.enter.prevent="pickerEnter()">
     <div class="list">

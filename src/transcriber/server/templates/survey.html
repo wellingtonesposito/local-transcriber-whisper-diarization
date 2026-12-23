@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ media.filename }} · Transcriber{% endblock %}
+{% block scripts %}<script src="{{ asset('survey.js') }}"></script>{% endblock %}
+{% block wrapclass %} wide{% endblock %}
+{% block content %}
+<div x-data="survey('{{ media.id }}', '{{ project.id }}', {{ 'true' if media.coded else 'false' }})" x-init="load()" x-on:keydown.window="key($event)">
+  <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <a href="/projects/{{ project.id }}/transcripts">Transcripts</a></div>
+  <div class="head">
+    <div class="grow">
+      <h1>{{ media.filename }}</h1>
+      <div class="sub"><span x-text="progress">Survey question</span></div>
+    </div>
+    <button type="button" class="status" x-bind:class="{ done: coded }" x-on:click="toggleCoded()" x-bind:aria-pressed="coded"><span x-text="coded ? 'Coded' : 'Not coded'">Not coded</span></button>
+    <div class="menu" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape="open = false">
+      <button type="button" class="btn" aria-haspopup="true" x-bind:aria-expanded="open" x-on:click="open = !open"><svg class="i"><use href="#i-down"/></svg>Export</button>
+      <div class="menu-list" x-show="open" x-cloak x-on:click="open = false">
+        <a href="/api/media/{{ media.id }}/coded-export?format=csv" download>Spreadsheet: coded answers</a>
+        <a href="/api/media/{{ media.id }}/coded-export?format=docx" download>Word: answers with codes</a>
+        <a href="/api/media/{{ media.id }}/coded-export?format=json" download>JSON</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="surveybar">
+    <label class="tick"><input type="checkbox" x-model="uncodedOnly"> Uncoded only</label>
+    <template x-for="a in attributeNames" x-bind:key="a">
+      <label class="tick"><span x-text="a"></span>
+        <select x-model="attrs[a]"><option value="">all</option><template x-for="v in valuesOf(a)" x-bind:key="v"><option x-bind:value="v" x-text="v"></option></template></select></label>
+    </template>
+    <span style="flex:1"></span>
+    <button type="button" class="btn sm ghost" x-on:click="undo()" x-bind:disabled="!canUndo"><svg class="i"><use href="#i-undo"/></svg>Undo</button>
+  </div>
+
+  <div class="surveywrap">
+    <div class="card answers" role="list" aria-label="Answers">
+      <div class="empty" x-show="!loading && !shown.length">No answers to show.</div>
+      <template x-for="r in shown" x-bind:key="r.id">
+        <div class="answer" role="listitem" tabindex="0" x-bind:id="'a-' + r.id" x-bind:data-row="r.id" x-bind:class="{ on: current === r.id }"
+             x-on:click="current = r.id" x-on:focus="current = r.id">
+          <div class="who"><b x-text="r.who"></b><span class="muted small" x-text="Object.values(r.attrs).join(' · ')"></span></div>
+          <div>
+            <div class="said"><template x-for="(w, i) in r.words" x-bind:key="w.id"><span x-bind:style="runsOn(r, i) ? underline(w.id) : ''"><span class="aw" x-bind:data-i="i" x-bind:style="runsOn(r, i) ? '' : underline(w.id)" x-text="w.t"></span> </span></template></div>
+            <div class="chips">
+              <template x-for="c in codingsOf(r)" x-bind:key="c.id">
+                <span class="codechip"><span class="cdot" x-bind:style="'background:' + tint(c.code_id)"></span>
+                  <button type="button" class="chipname" x-on:click.stop="memoFor = memoFor === c.id ? null : c.id" x-bind:title="c.quote" x-text="label(c.code_id) + (partial(r, c) ? ' (part)' : '') + (c.memo ? ' ✎' : '')"></button>
+                  <button type="button" class="chipx" x-on:click.stop="remove(c.id)" x-bind:aria-label="'Remove ' + label(c.code_id)">×</button></span>
+              </template>
+            </div>
+            <template x-for="c in codingsOf(r).filter((x) => x.id === memoFor)" x-bind:key="c.id">
+              <textarea rows="2" class="answermemo" x-bind:value="c.memo" x-bind:aria-label="'Memo on ' + label(c.code_id)" placeholder="Memo" x-on:click.stop x-on:change="saveMemo(c.id, $event.target.value)"></textarea>
+            </template>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <aside class="card palette" aria-label="Codes">
+      <input type="text" x-ref="search" x-model="query" placeholder="Find or create a code" aria-label="Find or create a code"
+             x-on:keydown.enter.prevent="enter()" x-on:keydown.escape.prevent="query = ''; $el.blur(); focusRow()">
+      <template x-for="(c, i) in found" x-bind:key="c.id">
+        <button type="button" class="pal" x-on:mousedown.prevent x-on:click="toggle(c.id)" x-bind:aria-pressed="isOn(c.id)" x-bind:style="'padding-left:' + (8 + (query ? 0 : c.depth * 16)) + 'px'">
+          <span class="cdot" x-bind:style="'background:' + c.color"></span><span class="t" x-text="query ? c.path.join(' › ') : c.name"></span>
+          <svg class="i" x-show="isOn(c.id)"><use href="#i-check"/></svg><kbd x-show="i < 9" x-text="i + 1"></kbd></button>
+      </template>
+      <button type="button" class="pal new" x-show="canCreate" x-on:mousedown.prevent x-on:click="create()"><svg class="i"><use href="#i-plus"/></svg><span class="t" x-text="'New code “' + query.trim() + '”'"></span></button>
+      <p class="muted small" x-show="!codes.length && !query">No codes yet. Type a name to make one.</p>
+    </aside>
+  </div>
+</div>
+{% endblock %}

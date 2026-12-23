@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS media (
     status TEXT NOT NULL DEFAULT 'uploaded', stage TEXT DEFAULT '', progress REAL DEFAULT 0,
     message TEXT DEFAULT '', error TEXT DEFAULT '', created_at REAL NOT NULL,
     reviewed INTEGER NOT NULL DEFAULT 0, summary TEXT NOT NULL DEFAULT '',
-    pinned INTEGER NOT NULL DEFAULT 0, opened_at REAL, bookmark INTEGER, coded INTEGER NOT NULL DEFAULT 0
+    pinned INTEGER NOT NULL DEFAULT 0, opened_at REAL, bookmark INTEGER, coded INTEGER NOT NULL DEFAULT 0,
+    kind TEXT NOT NULL DEFAULT '', meta TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS exports (
     id TEXT PRIMARY KEY, media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
@@ -76,7 +77,8 @@ NEW_COLUMNS = {
     "projects": (("pinned", FLAG), ("archived", FLAG), ("share", "TEXT NOT NULL DEFAULT ''")),
     "codes": (("position", FLAG),),
     "media": (("reviewed", FLAG), ("summary", "TEXT NOT NULL DEFAULT ''"), ("pinned", FLAG),
-              ("opened_at", "REAL"), ("bookmark", "INTEGER"), ("coded", FLAG)),
+              ("opened_at", "REAL"), ("bookmark", "INTEGER"), ("coded", FLAG),
+              ("kind", "TEXT NOT NULL DEFAULT ''"), ("meta", "TEXT NOT NULL DEFAULT ''")),
 }
 
 
@@ -151,7 +153,7 @@ class DB:
         return self._project(rows[0]) if rows else None
 
     def list_projects(self) -> list[dict]:
-        rows = self._q("""SELECT p.*, (SELECT COUNT(*) FROM media m WHERE m.project_id=p.id) AS n_files,
+        rows = self._q("""SELECT p.*, (SELECT COUNT(*) FROM media m WHERE m.project_id=p.id AND m.kind='') AS n_files,
                           (SELECT COUNT(*) FROM media m WHERE m.project_id=p.id AND m.status='done') AS n_done,
                           (SELECT COALESCE(SUM(duration), 0) FROM media m WHERE m.project_id=p.id) AS total_duration,
                           (SELECT COUNT(*) FROM codes c WHERE c.project_id=p.id) AS n_codes
@@ -184,12 +186,20 @@ class DB:
 
     def get_media(self, mid: str) -> dict | None:
         rows = self._q("SELECT * FROM media WHERE id=?", (mid,))
-        return rows[0] if rows else None
+        return self._media(rows[0]) if rows else None
 
     def list_media(self, project_id: str) -> list[dict]:
-        return self._q("SELECT * FROM media WHERE project_id=? ORDER BY created_at, filename", (project_id,))
+        return [self._media(r) for r in
+                self._q("SELECT * FROM media WHERE project_id=? ORDER BY created_at, filename", (project_id,))]
+
+    @staticmethod
+    def _media(r: dict) -> dict:
+        r["meta"] = json.loads(r.get("meta") or "{}")  # imported files: whether there are times, survey attributes
+        return r
 
     def update_media(self, mid: str, **fields: Any) -> None:
+        if "meta" in fields:
+            fields["meta"] = json.dumps(fields["meta"], ensure_ascii=False) if fields["meta"] else ""
         cols = ", ".join(f"{k}=?" for k in fields)
         self._x(f"UPDATE media SET {cols} WHERE id=?", (*fields.values(), mid))
 

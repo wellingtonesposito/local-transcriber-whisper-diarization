@@ -10,7 +10,7 @@ import uuid
 import zipfile
 import xml.etree.ElementTree as ET
 
-from .analysis import Doc, Passage
+from .analysis import Doc, Passage, attributes_of
 from .codebook import Codebook
 from .codebook_files import describe, safe_cell
 from .render import fmt_ts
@@ -34,19 +34,29 @@ def _path(book: Codebook, code_id: str, separator: str = " > ") -> str:
     return separator.join(book.path(book.get(code_id)))
 
 
+def _time(doc: Doc, seconds: float, digits: int = 1) -> str:
+    return fmt_ts(seconds, digits) if doc.timed else ""
+
+
+def _attributes(doc: Doc, p: Passage) -> dict[str, str]:
+    return {k: v for a in attributes_of(doc, p) for k, v in a.items()}
+
+
 def rows(book: Codebook, chosen: list[tuple[Doc, Passage]]) -> list[dict]:
     """One record per coded passage, in the words a person would use."""
     return [{"transcript": doc.name, "code": _path(book, p.code_id), "speaker": ", ".join(p.speakers),
-             "start": fmt_ts(p.start, 1), "end": fmt_ts(p.end, 1), "quote": p.quote, "memo": p.memo, "coded_by": p.by,
-             "coded_on": time.strftime("%Y-%m-%d", time.localtime(p.at)) if p.at else ""} for doc, p in chosen]
+             "start": _time(doc, p.start), "end": _time(doc, p.end), "quote": p.quote, "memo": p.memo, "coded_by": p.by,
+             "coded_on": time.strftime("%Y-%m-%d", time.localtime(p.at)) if p.at else "",
+             "attributes": _attributes(doc, p)} for doc, p in chosen]
 
 
 def to_csv(records: list[dict]) -> bytes:
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(COLUMNS)
+    extra = sorted({k for r in records for k in r.get("attributes", {})})  # one column per survey attribute
+    w.writerow([safe_cell(k) for k in (*COLUMNS, *extra)])
     for r in records:
-        w.writerow([safe_cell(str(r[k])) for k in COLUMNS])
+        w.writerow([safe_cell(str(r[k])) for k in COLUMNS] + [safe_cell(r.get("attributes", {}).get(k, "")) for k in extra])
     return buf.getvalue().encode("utf-8-sig")  # BOM so Excel detects UTF-8
 
 
@@ -66,10 +76,12 @@ def passages_json(project: str, book: Codebook, chosen: list[tuple[Doc, Passage]
 
 def transcript_json(book: Codebook, doc: Doc) -> bytes:
     """The transcript turn by turn, and every coding with where it sits (word positions, counted from 0)."""
-    turns = [{"speaker": t.speaker, "start": t.start, "end": t.end, "first_word": t.first,
-              "text": " ".join(doc.words[t.first:t.last + 1])} for t in doc.turns]
-    codings = [{"code": _path(book, p.code_id), "words": p.words, "start": p.start, "end": p.end, "quote": p.quote,
-                "memo": p.memo, "coded_by": p.by} for p in doc.passages]
+    turns = [{"speaker": t.speaker, "start": t.start if doc.timed else None, "end": t.end if doc.timed else None,
+              "first_word": t.first, "text": " ".join(doc.words[t.first:t.last + 1]),
+              **({"attributes": t.attrs} if t.attrs else {})} for t in doc.turns]
+    codings = [{"code": _path(book, p.code_id), "words": p.words, "start": p.start if doc.timed else None,
+                "end": p.end if doc.timed else None, "quote": p.quote, "memo": p.memo, "coded_by": p.by}
+               for p in doc.passages]
     out = {"transcript": doc.name, "codes": _codes(book, {p.code_id for p in doc.passages}), "turns": turns,
            "codings": codings}
     return json.dumps(out, ensure_ascii=False, indent=2).encode("utf-8")
@@ -126,8 +138,8 @@ def transcript_docx(book: Codebook, doc: Doc) -> bytes:
     for turn in doc.turns:
         here = [p for p in doc.passages if any(turn.first <= i <= turn.last for i in p.words)]
         cells = table.add_row().cells
-        cells[0].text = fmt_ts(turn.start, 1)
-        cells[1].text = _clean(turn.speaker)
+        cells[0].text = _time(doc, turn.start)
+        cells[1].text = _clean(turn.speaker + "".join(f"\n{k}: {v}" for k, v in turn.attrs.items()))
         text = cells[2].paragraphs[0]
         for i in range(turn.first, turn.last + 1):
             on = [p for p in here if i in p.words]
@@ -166,7 +178,9 @@ def passages_docx(title: str, book: Codebook, chosen: list[tuple[Doc, Passage]])
         heading.add_run(_clean(_path(book, code.id, " › ")))
         for doc, p in mine:
             out.add_paragraph(_clean(f"“{p.quote}”"))
-            source = f"{', '.join(p.speakers)} · {doc.name} · {fmt_ts(p.start, 1)}" + (f" · coded by {p.by}" if p.by else "")
+            where = [", ".join(p.speakers), *(f"{k}: {v}" for k, v in _attributes(doc, p).items()), doc.name,
+                     _time(doc, p.start), f"coded by {p.by}" if p.by else ""]
+            source = " · ".join(w for w in where if w)
             out.add_paragraph().add_run(_clean(source)).italic = True
             if p.memo:
                 memo = out.add_paragraph()
@@ -199,7 +213,8 @@ def _plain_text(doc: Doc) -> tuple[str, list[tuple[int, int]]]:
         length += len(piece)  # Python counts Unicode code points, as REFI-QDA does
 
     for n, turn in enumerate(doc.turns):
-        add(("\n" if n else "") + f"[{fmt_ts(turn.start, 0)}] {_clean(turn.speaker)}: ")
+        stamp = f"[{fmt_ts(turn.start, 0)}] " if doc.timed else ""
+        add(("\n" if n else "") + f"{stamp}{_clean(turn.speaker)}: ")
         for i in range(turn.first, turn.last + 1):
             if i > turn.first:
                 add(" ")

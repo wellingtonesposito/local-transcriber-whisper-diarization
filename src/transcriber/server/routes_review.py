@@ -45,7 +45,7 @@ def register(web: Web) -> None:
                           "language": original.language, "engine": original.engine, "model": original.model},
                 "version": version, "speakers": [{"id": s, "name": n} for s, n in rev.speakers.items()], "rows": rows,
                 "bookmark": m["bookmark"], "reviewed": bool(m["reviewed"]), "coded": bool(m["coded"]), "can_undo": documents.can_undo(m),
-                "readonly": readonly(m["project_id"])}
+                "readonly": readonly(m["project_id"]), "silent": bool(m["kind"]), "timed": m["meta"].get("timed", True)}
 
     def change(mid: str, apply) -> dict:
         """Load the revision, apply one change, save it (keeping the previous state for Undo)."""
@@ -179,8 +179,9 @@ def register(web: Web) -> None:
 
     def transcripts_ctx(p: dict) -> dict:
         items = transcript_items(p["id"])
-        stats = {"total": len(items), "reviewed": sum(i["state"] == "reviewed" for i in items)}
-        stats["to_review"] = stats["total"] - stats["reviewed"]
+        texts = [i for i in items if i["kind"] != "survey"]  # survey answers are coded, not revised
+        stats = {"total": len(items), "reviewed": sum(i["state"] == "reviewed" for i in texts)}
+        stats["to_review"] = len(texts) - stats["reviewed"]
         stats["coded"] = sum(bool(i["coded"]) for i in items)
         stats["to_code"] = stats["total"] - stats["coded"]
         return {"project": p, "items": items, "tstats": stats, "exporters": get_exporters().values(),
@@ -202,7 +203,8 @@ def register(web: Web) -> None:
             return RedirectResponse(f"/projects/{m['project_id']}", status_code=303)
         web.db.update_media(mid, opened_at=time.time())  # for "Recent" in the sidebar
         path = sharing.playable_path(m)
-        return web.page(request, "review.html", media=m, project=web.get_project_or_404(m["project_id"]),
+        page = "survey.html" if m["kind"] == "survey" else "review.html"
+        return web.page(request, page, media=m, project=web.get_project_or_404(m["project_id"]),
                         exporters=get_exporters().values(), nav_sub="transcripts", has_recording=path is not None,
                         is_video=path == sharing.recording_path(m) and m["ext"] in VIDEO_EXTS)
 
@@ -217,7 +219,7 @@ def register(web: Web) -> None:
     # ---- exports ----------------------------------------------------------------------------
     def file_name(m: dict, ex, version: str) -> str:
         tag = "_original" if version == "original" else ""
-        return f"{Path(m['filename']).stem}{ex.suffix}{tag}.{ex.ext}"
+        return f"{documents.stem(m)}{ex.suffix}{tag}.{ex.ext}"
 
     def keep_copy(m: dict, t, version: str, formats: list[str], opts) -> None:
         try:
@@ -259,7 +261,7 @@ def register(web: Web) -> None:
                 t = documents.load_version(m, version) if m["status"] == "done" else None
                 if t is None:
                     continue
-                stems.append(Path(m["filename"]).stem)
+                stems.append(documents.stem(m))
                 for fmt in formats:
                     data, ex = render_export(fmt, t, None, opts)
                     name = file_name(m, ex, version)
@@ -321,6 +323,6 @@ def register(web: Web) -> None:
         if copy is None or not documents.copy_path(m, eid).exists():
             raise HTTPException(404, "That saved copy no longer exists")
         day = fmt_when(copy["created_at"]).split(" at ")[0]
-        name = f"{Path(m['filename']).stem} ({version_label(copy['version'])}, {day}).txt"
+        name = f"{documents.stem(m)} ({version_label(copy['version'])}, {day}).txt"
         return Response(documents.copy_path(m, eid).read_bytes(), media_type="text/plain",
                         headers={"Content-Disposition": content_disposition(name)})

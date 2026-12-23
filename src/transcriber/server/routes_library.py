@@ -30,6 +30,12 @@ def register(web: Web) -> None:
     async def rename_media(mid: str, request: Request):
         m = web.get_media_or_404(mid)
         web.require_owner(m["project_id"])
+        if m["kind"] == "survey":  # the name is the question; full stops in it are not an extension
+            title = safe_filename(str((await request.json()).get("name") or "").replace("/", "-").strip()[:150])
+            if not title.strip(". ") or title == "file":
+                raise HTTPException(400, "Enter a name.")
+            web.db.update_media(mid, filename=title)
+            return {"filename": title}
         filename = new_filename(m["filename"], str((await request.json()).get("name") or ""))
         web.db.update_media(mid, filename=filename)  # the stored media file is named "original.*" and stays put
         return {"id": mid, "filename": filename}
@@ -38,6 +44,8 @@ def register(web: Web) -> None:
     def delete_transcript(mid: str):
         m = web.get_media_or_404(mid)
         web.require_owner(m["project_id"])
+        if m["kind"]:
+            raise HTTPException(409, "This was imported, so there is nothing to transcribe again. Delete it instead.")
         if web.db.active_job_for_media(mid):
             raise HTTPException(409, "This file is being transcribed. Cancel that first.")
         if documents.load_original(m) is None:

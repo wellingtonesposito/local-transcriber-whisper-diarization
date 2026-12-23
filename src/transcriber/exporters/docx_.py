@@ -39,7 +39,7 @@ def render_table(transcript: Transcript, edits: Edits | None, opts: ExportOption
     p = opts.ts_precision
     for c in cues:
         row = table.add_row().cells
-        row[0].text = f"{fmt_ts(c.start, p)}-{fmt_ts(c.end, p)}"
+        row[0].text = "" if transcript.media.get("timed") is False else f"{fmt_ts(c.start, p)}-{fmt_ts(c.end, p)}"
         row[1].text = c.speaker
         row[2].text = c.text
     return _bytes(doc)
