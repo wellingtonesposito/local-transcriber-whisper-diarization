@@ -50,7 +50,7 @@ def register(web: Web) -> None:
         repo = s.state["repo"]
         out.update(repo=repo, url=app.state.hub.web_url(repo), owner=s.state["owner"], me=s.state["me"],
                    is_owner=s.owner, synced_at=s.state.get("synced_at"), private=None, people=[], invited=[],
-                   audio=bool(s.state.get("audio")),
+                   audio=bool(s.state.get("audio")), journal=bool(s.state.get("journal")),
                    pending=None, problem="")
         try:
             out["pending"] = s.pending()
@@ -98,6 +98,20 @@ def register(web: Web) -> None:
                 if not s.owner:
                     raise HTTPException(403, "Only the computer that shared the project can change this.")
                 web.db.update_project(pid, share={**s.state, "audio": on})
+
+            one_at_a_time(pid, save)
+            return status(pid)
+
+        return await run_in_threadpool(run)
+
+    @app.put("/api/projects/{pid}/share/journal")
+    async def share_journal(pid: str, request: Request):
+        """Whether your own journal travels with your changes. Each person decides for theirs."""
+        on = (await body_of(request)).get("on") is True
+
+        def run():
+            def save():
+                web.db.update_project(pid, share={**study(pid).state, "journal": on})
 
             one_at_a_time(pid, save)
             return status(pid)

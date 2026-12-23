@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Themes · {{ project.name }} · Transcriber{% endblock %}
+{% block scripts %}<script src="{{ asset('themes.js') }}"></script>{% endblock %}
+{% block wrapclass %} wide{% endblock %}
+{% block content %}
+<div x-data="themes('{{ project.id }}')" x-init="load()">
+  <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <span>Themes</span></div>
+  <div class="head">
+    <div class="grow"><h1>Themes</h1><div class="sub">Group codes into the patterns you see in {{ project.name }}.</div></div>
+    <div class="seg-ctl" role="group" aria-label="View" x-show="d && d.themes.length" x-cloak>
+      <button type="button" x-bind:class="{ on: view === 'board' }" x-on:click="view = 'board'">Board</button>
+      <button type="button" x-bind:class="{ on: view === 'map' }" x-on:click="view = 'map'; $nextTick(() => draw())">Map</button>
+    </div>
+    <a class="btn" x-show="d && d.themes.length" x-cloak href="/projects/{{ project.id }}/themes.docx" download><svg class="i"><use href="#i-down"/></svg>Export</a>
+    <button type="button" class="btn primary" x-on:click="add()"><svg class="i"><use href="#i-plus"/></svg>New theme</button>
+  </div>
+
+  <template x-if="d && view === 'board'">
+    <div class="board">
+      <div class="themegrid">
+        <div class="card empty" x-show="!d.themes.length" style="padding: 40px 20px">No themes yet.</div>
+        <template x-for="t in d.themes" x-bind:key="t.id">
+          <article class="card pad theme" x-bind:class="{ over: over === t.id }" x-on:dragover.prevent="over = t.id" x-on:dragleave="leave($event)" x-on:drop.prevent="drop(t)">
+            <div class="themehead">
+              <input type="text" class="themename" maxlength="120" x-bind:id="'theme-' + t.id" x-bind:value="t.name" x-on:change="change(t, { name: $event.target.value })" aria-label="Theme name">
+              <select x-on:change="change(t, { status: $event.target.value })" aria-label="Status">
+                <template x-for="s in d.statuses" x-bind:key="s"><option x-bind:value="s" x-bind:selected="s === t.status" x-text="s[0].toUpperCase() + s.slice(1)"></option></template>
+              </select>
+              <button type="button" class="btn sm ghost icon" x-on:click="remove(t)" x-bind:aria-label="'Delete the theme ' + t.name" title="Delete theme"><svg class="i"><use href="#i-trash"/></svg></button>
+            </div>
+            <label class="field">Central concept
+              <textarea rows="2" maxlength="4000" x-bind:value="t.concept" x-on:change="change(t, { concept: $event.target.value })"></textarea></label>
+            <div class="chips">
+              <template x-for="id in t.codes" x-bind:key="id">
+                <span class="codechip drag" draggable="true" x-on:dragstart="drag(id, t.id, $event)" x-on:dragend="dragEnd()">
+                  <span class="cdot" x-bind:style="'background:' + tint(id)"></span><span x-text="label(id)"></span> <span class="muted num" x-text="uses(id)"></span>
+                  <button type="button" class="chipx" x-on:click="change(t, { remove: id })" x-bind:aria-label="'Take ' + label(id) + ' out of ' + t.name">×</button></span>
+              </template>
+              <select class="addcode" x-bind:aria-label="'Add a code to ' + t.name" x-on:change="if ($event.target.value) change(t, { add: $event.target.value }); $event.target.value = ''">
+                <option value="">Add code…</option>
+                <template x-for="c in d.codes.filter((x) => !t.codes.includes(x.id))" x-bind:key="c.id"><option x-bind:value="c.id" x-text="'  '.repeat(c.depth) + c.name"></option></template>
+              </select>
+            </div>
+            <a class="extracts" x-show="t.passages" x-bind:href="'/projects/{{ project.id }}/excerpts?any=' + t.codes.join(',')"
+               x-text="'Read ' + (t.passages === 1 ? '1 extract' : 'all ' + t.passages + ' extracts') + ' from ' + t.transcripts + (t.transcripts === 1 ? ' transcript' : ' transcripts')"></a>
+            <div class="memos">
+              <template x-for="n in t.notes" x-bind:key="n.id">
+                <div class="memo"><div class="muted small"><span x-text="n.by"></span> · <span x-text="n.when"></span>
+                  <button type="button" class="chipx" x-show="n.mine" x-on:click="removeNote(n)" aria-label="Delete this memo">×</button></div>
+                  <p x-text="n.text"></p></div>
+              </template>
+              <form x-on:submit.prevent="addNote(t)" class="addmemo">
+                <input type="text" maxlength="20000" x-model="drafts[t.id]" placeholder="Add a memo" x-bind:aria-label="'Add a memo to ' + t.name">
+              </form>
+            </div>
+          </article>
+        </template>
+      </div>
+      <aside class="card pad unthemed" aria-label="Codes not in a theme" x-bind:class="{ over: over === 'none' }"
+             x-on:dragover.prevent="over = 'none'" x-on:dragleave="leave($event)" x-on:drop.prevent="drop(null)">
+        <h2>Not in a theme</h2>
+        <div class="chips">
+          <template x-for="c in loose" x-bind:key="c.id">
+            <span class="codechip drag" draggable="true" x-on:dragstart="drag(c.id, null, $event)" x-on:dragend="dragEnd()">
+              <span class="cdot" x-bind:style="'background:' + c.color"></span><span x-text="label(c.id)"></span> <span class="muted num" x-text="c.uses"></span></span>
+          </template>
+        </div>
+        <p class="muted small" x-show="!loose.length">Every code is in a theme.</p>
+      </aside>
+    </div>
+  </template>
+
+  <div class="card pad mapwrap" x-show="d && view === 'map'" x-cloak>
+    <div x-ref="map"></div>
+    <button type="button" class="btn sm" x-on:click="saveMap()"><svg class="i"><use href="#i-down"/></svg>Save picture (SVG)</button>
+  </div>
+</div>
+{% endblock %}

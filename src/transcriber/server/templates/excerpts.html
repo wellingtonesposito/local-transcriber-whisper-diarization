@@ -83,6 +83,7 @@
             <div class="pmeta muted small">
               <span x-text="p.speakers.join(', ')"></span><span x-text="Object.values(p.attrs).join(', ')" x-show="Object.keys(p.attrs).length"></span><span x-text="p.media"></span><span class="num" x-show="p.start !== null" x-text="time(p.start)"></span>
               <span x-show="p.coders.length" x-text="'Coded by ' + p.coders.join(', ')"></span>
+              <a class="tojournal" x-bind:href="'/projects/{{ project.id }}/journal?passage=' + p.at">Write in journal</a>
             </div>
             <a class="quote" x-bind:href="'/media/' + p.media_id + '?mode=code&at=' + p.at" title="Open in the transcript">
               <span x-show="p.before">… </span><template x-for="(s, i) in p.pieces" x-bind:key="i"><span><span x-bind:class="{ marked: s.on }" x-bind:style="s.on ? '--c:' + tint(p.codes[0]) : ''" x-text="s.t"></span> </span></template><span x-show="p.after">…</span></a>

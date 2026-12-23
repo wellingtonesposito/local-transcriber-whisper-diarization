@@ -50,6 +50,12 @@ def register(web: Web) -> None:
             raise HTTPException(404, "That coding no longer exists. Reload the page.")
         return row
 
+    def log(m: dict, action: str, **detail) -> None:
+        web.db.log(m["project_id"], config.get_user_name(), action, media=m["id"], **detail)
+
+    def name_of(m: dict, code_id: str) -> str:
+        return next((c.name for c in web.db.load_codebook(m["project_id"]).codes if c.id == code_id), "")
+
     def code_in_project(m: dict, code_id: str) -> None:
         if all(c.id != code_id for c in web.db.load_codebook(m["project_id"]).codes):
             raise HTTPException(400, "That code no longer exists. Reload the page.")
@@ -80,13 +86,14 @@ def register(web: Web) -> None:
         web.db.add_coding(cid, m["project_id"], mid, code_id, config.get_user_name())
         rev.mark(cid, words)
         save(m, rev)
+        log(m, "coded", code=name_of(m, code_id), coding=cid)
         return {**document(m), "result": cid}
 
     @app.patch("/api/media/{mid}/codings/{cid}")
     async def change_coding(mid: str, cid: str, request: Request):
         b = await body_of(request)
         m = web.get_media_or_404(mid)
-        coding_or_404(m, cid)
+        before = coding_or_404(m, cid)
         changes: dict = {}
         if "memo" in b:
             changes["memo"] = str(b["memo"] or "").strip()[:4000]
@@ -95,6 +102,8 @@ def register(web: Web) -> None:
             changes["code_id"] = str(b["code_id"])
         if changes:
             web.db.update_coding(cid, updated_by=config.get_user_name(), **changes)
+        if changes.get("code_id") not in (None, before["code_id"]):
+            log(m, "recoded", old=name_of(m, before["code_id"]), new=name_of(m, changes["code_id"]), coding=cid)
         return document(m)
 
     @app.delete("/api/media/{mid}/codings/{cid}")
@@ -104,6 +113,7 @@ def register(web: Web) -> None:
         if row["placed"]:
             rev.unmark(cid)
             save(m, rev)  # Undo puts it back
+            log(m, "uncoded", code=name_of(m, row["code_id"]), coding=cid)
         else:
             web.db.update_coding(cid, lost=0)  # dismissed from the unplaced list
         return document(m)

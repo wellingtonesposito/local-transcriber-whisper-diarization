@@ -148,7 +148,7 @@ def test_changes_travel_both_ways_and_combine(people, study):
         assert {(c["quote"], c["memo"]) for c in doc["codings"]} == {("Hello everyone there.", "Bo's note"), ("Um,", "")}
         assert codes(who, study)["Barriers"]["definition"] == "What gets in the way"
         assert who.ok("get", f"/api/media/{mid}/transcript")["rows"][0]["text"] == "Hello everyone there."
-    assert bo.ok("get", url)["pending"] == {"codes": 0, "sets": 0, "codings": 0, "transcripts": 0, "recordings": 0}
+    assert bo.ok("get", url)["pending"] == {"codes": 0, "sets": 0, "codings": 0, "themes": 0, "notes": 0, "transcripts": 0, "recordings": 0}
     assert ana.ok("post", f"{url}/send", json={})["sent"] == 0
 
 
@@ -411,3 +411,57 @@ def test_surveys_and_imported_transcripts_travel(people, study):
     bo.ok("post", f"{url}/send", json={})
     ana.ok("post", f"{url}/get", json={})
     assert [c["quote"] for c in ana.ok("get", f"/api/media/{mid}/coding")["codings"]] == ["Paying for faster"]
+
+
+def test_themes_notes_and_history_travel_but_the_journal_stays(people, study):
+    ana, bo, _ = people
+    pid, mid, url = study["pid"], study["mid"], f"/api/projects/{study['pid']}/share"
+    notes = f"/api/projects/{pid}/notes"
+    tid = ana.ok("post", f"/api/projects/{pid}/themes", json={"name": "Boundaries"})["result"]
+    ana.ok("patch", f"/api/projects/{pid}/themes/{tid}", json={"add": study["code"]})
+    ana.ok("post", notes, json={"kind": "familiarisation", "target": mid, "text": "Ana's first read."})
+    ana.ok("post", notes, json={"kind": "journal", "text": "Ana's private doubt."})
+    ana.ok("post", notes, json={"kind": "positionality", "text": "Ana's position."})
+    ana.ok("post", f"{url}/send", json={})
+    assert bo.ok("post", f"{url}/get", json={})["received"] >= 2
+
+    def sent_text():
+        out = subprocess.run(["git", "log", "-p", "--all"], capture_output=True, text=True, check=True,
+                             cwd=study["root"] / "github" / "ana" / "remote-work.git")
+        return out.stdout
+
+    assert "Ana's first read." in sent_text()
+    assert "Ana's private doubt." not in sent_text() and "Ana's position." not in sent_text()
+    theme = bo.ok("get", f"/api/projects/{pid}/themes")["themes"][0]
+    assert theme["name"] == "Boundaries" and theme["codes"] == [study["code"]]
+    assert bo.ok("get", f"/api/projects/{pid}/journal")["entries"] == []
+    shown = bo.ok("get", notes, params={"kind": "familiarisation", "target": mid})["notes"]
+    assert [(n["text"], n["mine"]) for n in shown] == [("Ana's first read.", False)]
+    assert bo.patch(f"{notes}/{shown[0]['id']}", json={"text": "changed"}).status_code == 403
+    assert any("started the theme Boundaries" == e["text"] for e in bo.ok("get", f"/api/projects/{pid}/history")["events"])
+
+    # both change the theme's idea: asked, not overwritten
+    ana.ok("patch", f"/api/projects/{pid}/themes/{tid}", json={"concept": "Ana's idea"})
+    bo.ok("patch", f"/api/projects/{pid}/themes/{tid}", json={"concept": "Bo's idea", "add": study["code"]})
+    ana.ok("post", f"{url}/send", json={})
+    (clash,) = bo.ok("post", f"{url}/get", json={})["clashes"]
+    assert clash["title"] == "Theme “Boundaries”" and clash["fields"][0]["label"] == "Central concept"
+    bo.ok("post", f"{url}/send", json={"choices": {clash["path"]: {"side": "mine"}}})
+
+    # Bo shares a journal; Ana reads it, and turning it off takes it out again
+    bo.ok("post", notes, json={"kind": "journal", "text": "Bo's shared thought."})
+    assert bo.ok("put", f"{url}/journal", json={"on": True})["pending"]["notes"] == 1
+    bo.ok("post", f"{url}/send", json={})
+    ana.ok("post", f"{url}/get", json={})
+    entries = ana.ok("get", f"/api/projects/{pid}/journal")["entries"]
+    assert {(e["text"], e["mine"]) for e in entries} == {("Bo's shared thought.", False), ("Ana's private doubt.", True)}
+    bo.ok("put", f"{url}/journal", json={"on": False})
+    bo.ok("post", f"{url}/send", json={})
+    ana.ok("post", f"{url}/get", json={})
+    assert [e["text"] for e in ana.ok("get", f"/api/projects/{pid}/journal")["entries"]] == ["Ana's private doubt."]
+    assert [e["text"] for e in bo.ok("get", f"/api/projects/{pid}/journal")["entries"]] == ["Bo's shared thought."]
+
+    ana.ok("delete", f"/api/projects/{pid}/themes/{tid}")
+    ana.ok("post", f"{url}/send", json={})
+    bo.ok("post", f"{url}/get", json={})
+    assert bo.ok("get", f"/api/projects/{pid}/themes")["themes"] == []

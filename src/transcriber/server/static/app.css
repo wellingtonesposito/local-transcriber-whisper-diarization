@@ -497,6 +497,44 @@ kbd { font: 600 11px/1.5 ui-monospace, monospace; border: 1px solid var(--border
 .sample { border: 1px solid var(--border); border-radius: 10px; padding: 2px 12px; font-size: 13px; overflow-wrap: anywhere; }
 .colrow { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .colrow select { width: auto; flex: none; }
+.board { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 18px; align-items: start; }
+.themegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.theme { display: grid; gap: 12px; min-width: 0; }
+.theme.over, .unthemed.over { outline: 2px dashed var(--blue); outline-offset: -2px; }
+.themehead { display: flex; gap: 8px; align-items: center; }
+.themehead .themename { flex: 1; min-width: 0; font-weight: 700; font-size: 16px; border-color: transparent; background: transparent; padding: 4px 6px; }
+.themehead .themename:hover, .themehead .themename:focus { border-color: var(--border-strong); }
+.themehead select, .theme .addcode { width: auto; font-size: 12.5px; padding: 3px 8px; }
+.codechip.drag { cursor: grab; }
+.extracts { font-size: 13px; font-weight: 600; }
+.memos { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; }
+.memo p { margin: 2px 0 0; font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.addmemo input { font-size: 13px; }
+.unthemed { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+.unthemed h2 { margin-bottom: 10px; }
+.mapwrap { overflow: auto; display: grid; gap: 12px; justify-items: start; }
+.mapwrap svg { border-radius: 10px; }
+.journal { display: grid; gap: 14px; max-width: 760px; }
+.journal .privacy { margin: 0; }
+.journal summary { font-weight: 650; cursor: pointer; }
+.journal details textarea { margin-top: 10px; }
+.entryform { display: grid; gap: 10px; }
+.entryform > select { width: auto; max-width: 100%; justify-self: start; font-size: 13px; padding: 4px 8px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.links select { width: auto; max-width: 220px; font-size: 13px; padding: 5px 8px; }
+.entry p { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.entryhead { display: flex; gap: 10px; align-items: center; }
+blockquote { margin: 0; border-left: 3px solid var(--border-strong); padding: 2px 0 2px 12px; color: var(--muted); font-size: 13.5px; }
+.history { list-style: none; margin: 0; padding: 0; }
+.history li { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 10px 16px; border-top: 1px solid var(--border); font-size: 13.5px; overflow-wrap: anywhere; }
+.history li:first-child { border-top: 0; }
+.notespanel { position: fixed; top: 16px; right: 16px; bottom: 16px; width: min(340px, calc(100vw - 32px)); z-index: 40; display: flex; flex-direction: column; gap: 10px; padding: 16px; box-shadow: var(--shadow-lg); }
+.noteshead { display: flex; justify-content: space-between; align-items: center; }
+.noteslist { flex: 1; overflow: auto; display: grid; gap: 12px; align-content: start; }
+.notespanel form { display: grid; gap: 8px; justify-items: end; }
+.tojournal { margin-left: auto; }
+@media (max-width: 900px) { .board { grid-template-columns: minmax(0, 1fr); } .unthemed { position: static; } .themegrid { grid-template-columns: minmax(0, 1fr); } .history li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+@media (max-width: 600px) { .themehead { flex-wrap: wrap; } .themehead .themename { flex-basis: 100%; } }
 .menu-title { padding: 6px 10px 2px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .seg-ctl.views { margin-bottom: 14px; flex-wrap: wrap; max-width: 100%; }
 .query { display: grid; gap: 14px; margin-bottom: 16px; }

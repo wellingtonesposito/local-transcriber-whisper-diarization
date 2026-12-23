@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ media.filename }} · Transcriber{% endblock %}
-{% block scripts %}<script src="{{ asset('survey.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('notes.js') }}"></script><script src="{{ asset('survey.js') }}"></script>{% endblock %}
 {% block wrapclass %} wide{% endblock %}
 {% block content %}
 <div x-data="survey('{{ media.id }}', '{{ project.id }}', {{ 'true' if media.coded else 'false' }})" x-init="load()" x-on:keydown.window="key($event)">
@@ -11,6 +11,7 @@
       <div class="sub"><span x-text="progress">Survey question</span></div>
     </div>
     <button type="button" class="status" x-bind:class="{ done: coded }" x-on:click="toggleCoded()" x-bind:aria-pressed="coded"><span x-text="coded ? 'Coded' : 'Not coded'">Not coded</span></button>
+    <button type="button" class="btn" x-data x-on:click="$dispatch('open-notes')">Notes <span class="notecount num muted"></span></button>
     <div class="menu" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape="open = false">
       <button type="button" class="btn" aria-haspopup="true" x-bind:aria-expanded="open" x-on:click="open = !open"><svg class="i"><use href="#i-down"/></svg>Export</button>
       <div class="menu-list" x-show="open" x-cloak x-on:click="open = false">
@@ -67,5 +68,6 @@
       <p class="muted small" x-show="!codes.length && !query">No codes yet. Type a name to make one.</p>
     </aside>
   </div>
+  {% include "_notes_panel.html" %}
 </div>
 {% endblock %}

@@ -125,6 +125,8 @@ def register(web: Web) -> None:
         if not documents.undo(m):
             raise HTTPException(409, "Nothing to undo")
         web.db.refresh_codings(mid, documents.load_revision(m).coding_spans())
+        if web.db.list_codings(mid):  # worth noting only where there is coding it could have touched
+            web.db.log(m["project_id"], config.get_user_name(), "undo", media=mid)
         return document(m)
 
     @app.put("/api/media/{mid}/bookmark")

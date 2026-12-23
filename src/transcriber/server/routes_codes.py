@@ -41,6 +41,13 @@ def register(web: Web) -> None:
                   for p in web.db.list_projects() if p["id"] != pid and p["n_codes"]]
         return {"codes": codes, "sets": [asdict(s) for s in book.sets], "palette": PALETTE, "others": others}
 
+    def names(pid: str) -> dict:
+        """Each code's name and parent, for noting what a change did."""
+        return {c.id: (c.name, c.parent_id) for c in web.db.load_codebook(pid).codes}
+
+    def log(pid: str, action: str, **detail) -> None:
+        web.db.log(pid, config.get_user_name(), action, **detail)
+
     def change(pid: str, apply) -> dict:
         web.get_project_or_404(pid)
         try:
@@ -63,8 +70,10 @@ def register(web: Web) -> None:
     @app.post("/api/projects/{pid}/codes")
     async def add_code(pid: str, request: Request):
         body = await body_of(request)
-        return change(pid, lambda book: book.add(str(body.get("name") or ""), body.get("parent_id"),
-                                                 config.get_user_name(), body.get("color")).id)
+        out = change(pid, lambda book: book.add(str(body.get("name") or ""), body.get("parent_id"),
+                                                config.get_user_name(), body.get("color")).id)
+        log(pid, "code_added", name=names(pid)[out["result"]][0])
+        return out
 
     @app.patch("/api/projects/{pid}/codes/{cid}")
     async def update_code(pid: str, cid: str, request: Request):
@@ -80,20 +89,37 @@ def register(web: Web) -> None:
             if changes:
                 book.update(cid, changes, by)
 
-        return change(pid, apply)
+        web.get_project_or_404(pid)
+        before = names(pid).get(cid)
+        out = change(pid, apply)
+        after = names(pid).get(cid)
+        if before and after:
+            if before[0] != after[0]:
+                log(pid, "code_renamed", old=before[0], new=after[0])
+            if before[1] != after[1]:
+                log(pid, "code_moved", name=after[0])
+        return out
 
     @app.delete("/api/projects/{pid}/codes/{cid}")
     def delete_code(pid: str, cid: str):
+        web.get_project_or_404(pid)
+        gone = names(pid).get(cid)
         change(pid, lambda book: book.delete(cid, config.get_user_name()))
         web.db.delete_codings_of(pid, cid)
+        web.db.replace_theme_code(pid, cid, None)
+        log(pid, "code_deleted", name=gone[0])
         return document(pid)
 
     @app.post("/api/projects/{pid}/codes/{cid}/merge")
     async def merge_code(pid: str, cid: str, request: Request):
         body = await body_of(request)
         into = str(body.get("into") or "")
+        web.get_project_or_404(pid)
+        before = names(pid)
         change(pid, lambda book: book.merge(cid, into, config.get_user_name()))
         web.db.reassign_codings(pid, cid, into)
+        web.db.replace_theme_code(pid, cid, into)
+        log(pid, "code_merged", old=before[cid][0], new=before[into][0])
         return document(pid)
 
     # ---- sets -------------------------------------------------------------------------------
@@ -127,7 +153,11 @@ def register(web: Web) -> None:
             return book.merge_import(codes, sets, config.get_user_name())
 
         if apply:
-            return change(pid, merge)
+            had = len(names(pid))
+            out = change(pid, merge)
+            if len(names(pid)) > had:
+                log(pid, "codes_imported", count=len(names(pid)) - had)
+            return out
         try:
             return {"result": merge(copy.deepcopy(web.db.load_codebook(pid)))}
         except CodebookError as e:

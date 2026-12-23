@@ -28,18 +28,23 @@ from . import documents
 from .db import DB
 from .helpers import MEDIA_EXTS, safe_filename
 from .hub import Clone, ShareError, repo_slug
+from .routes_themes import NOTE_KINDS, PRIVATE, STATUSES
 
 _locks: dict[str, threading.Lock] = defaultdict(threading.Lock)  # one Get or Send at a time per project
 _CODE_ID = re.compile(r"[0-9a-f-]{1,40}")
 _TEXT = ("definition", "include_when", "exclude_when", "example", "memo", "created_by", "updated_by")
 
 SHARED_AUDIO = "shared.m4a"
+THEME_FIELDS = ("id", "name", "concept", "status", "position", "code_ids", "created_by", "created_at", "updated_by",
+                "updated_at")
+NOTE_FIELDS = ("id", "kind", "target", "text", "links", "created_by", "created_at", "updated_at")
+HISTORY_FIELDS = ("id", "at", "who", "action", "detail", "round")
 
 README = """# {name}
 
 A study shared from Transcriber. Open it in the app with **Open a shared project** and enter this repository's name.
 
-It holds transcripts and coding; if audio is shared, it is attached to the release named "audio". It contains research
+It holds transcripts, coding and themes; if audio is shared, it is attached to the release named "audio". It contains research
 data: keep the repository private. Git keeps history, so removing someone's text means rewriting it and everyone
 cloning again. Audio can be removed by deleting it from the release.
 """
@@ -97,6 +102,14 @@ def export(db: DB, project: dict) -> dict:
     records = {"project.json": {"format": FORMAT, "id": pid, "name": project["name"],
                                 "description": project["description"], "owner": project["share"]["owner"]}}
     records.update(codebook_records(db.load_codebook(pid)))
+    for t in db.list_themes(pid):
+        records[f"themes/{t['id']}.json"] = {k: t[k] for k in THEME_FIELDS}
+    for n in db.list_notes(pid):
+        if n["local"] and n["kind"] in PRIVATE and not project["share"].get("journal"):
+            continue  # your journal stays here unless you say otherwise
+        records[f"notes/{n['id']}.json"] = {k: n[k] for k in NOTE_FIELDS}
+    for e in db.list_history(pid):
+        records[f"history/{e['id']}.json"] = {k: e[k] for k in HISTORY_FIELDS}
     for m in db.list_media(pid):
         original = documents.folder(m) / documents.ORIGINAL
         if m["status"] != "done" or not original.exists():
@@ -184,6 +197,41 @@ def _clean_meta(meta) -> dict:
     return out
 
 
+def _apply_analysis(db: DB, pid: str, records: dict, mine: dict) -> None:
+    """Themes, notes and history from the shared records."""
+    for path, r in records.items():
+        kind, _, name = path.partition("/")
+        key = name[:-5]
+        if kind == "themes":
+            db.save_theme(pid, {
+                "id": key, "name": _text(r.get("name"), 120) or "Unnamed theme", "concept": _text(r.get("concept")),
+                "status": r.get("status") if r.get("status") in STATUSES else "candidate",
+                "position": int(r.get("position") or 0),
+                "code_ids": [c for c in r.get("code_ids") or [] if isinstance(c, str)][:2000],
+                "created_by": _text(r.get("created_by"), 60), "created_at": float(r.get("created_at") or 0),
+                "updated_by": _text(r.get("updated_by"), 60), "updated_at": float(r.get("updated_at") or 0)})
+        elif kind == "notes" and r.get("kind") in NOTE_KINDS:
+            have = db.get_note(pid, key)
+            links = r.get("links") if isinstance(r.get("links"), dict) else {}
+            db.save_note(pid, {
+                "id": key, "kind": r["kind"], "target": _text(r.get("target"), 40), "text": _text(r.get("text"), 20000),
+                "links": {k: _text(v, 40) for k, v in links.items() if k in ("code", "media", "coding")},
+                "created_by": _text(r.get("created_by"), 60), "created_at": float(r.get("created_at") or 0),
+                "updated_at": float(r.get("updated_at") or 0), "local": have["local"] if have else 0})
+        elif kind == "history":
+            detail = r.get("detail") if isinstance(r.get("detail"), dict) else {}
+            db.put_history(pid, {
+                "id": key, "at": float(r.get("at") or 0), "who": _text(r.get("who"), 60), "action": _text(r.get("action"), 40),
+                "detail": {_text(k, 20): v if isinstance(v, int) else _text(v, 200) for k, v in detail.items()},
+                "round": int(r.get("round") or 1)})
+    for path in set(mine) - set(records):  # removed by someone else
+        kind, _, name = path.partition("/")
+        if kind == "themes":
+            db.delete_theme(pid, name[:-5])
+        elif kind == "notes":
+            db.delete_note(pid, name[:-5])
+
+
 def apply(db: DB, project: dict, records: dict, mine: dict, known: dict, owner: bool) -> None:
     """Bring the database and transcript files in line with `records`."""
     pid = project["id"]
@@ -197,6 +245,9 @@ def apply(db: DB, project: dict, records: dict, mine: dict, known: dict, owner: 
         stored.codes, stored.sets = book.codes, book.sets
     for old, new in folded.items():
         db.reassign_codings(pid, old, new)
+    _apply_analysis(db, pid, records, mine)
+    for old, new in folded.items():
+        db.replace_theme_code(pid, old, new)
 
     for path, info in records.items():
         if not path.endswith("/info.json") or owner:  # the owner's own files are the source
@@ -296,7 +347,7 @@ class Study:
         self.clone.ensure()
         base = _clean_codebook(self.clone.records(self.state.get("last")))
         mine = export(self.db, self.project)
-        counts = {"codes": 0, "sets": 0, "codings": 0, "transcripts": set(), "recordings": set()}
+        counts = {"codes": 0, "sets": 0, "codings": 0, "themes": 0, "notes": 0, "transcripts": set(), "recordings": set()}
         for path in set(base) | set(mine):
             if base.get(path) == mine.get(path):
                 continue
@@ -306,6 +357,8 @@ class Study:
                 counts["codes"] += 1
             elif path.startswith("codebook/sets/"):
                 counts["sets"] += 1
+            elif path.startswith(("themes/", "notes/")):
+                counts[path.split("/")[0]] += 1
             elif is_transcript(path) and self.owner:
                 old, new = dict(base.get(path) or {}), dict(mine.get(path) or {})
                 if old.pop("audio", False) != new.pop("audio", False):
@@ -321,6 +374,9 @@ class Study:
         if head == last:
             return {"received": 0, **self._fetch_audio(head)}  # anything that failed to download last time
         base, theirs = _clean_codebook(self.clone.records(last)), _clean_codebook(self.clone.records(head))
+        newest = (theirs.get("project.json") or {}).get("format")
+        if isinstance(newest, int) and newest > FORMAT:
+            raise ShareError("This project was sent by a newer version of the app. Update yours first.")
         mine = export(self.db, self.project)
         merged, clashes = merge(base, mine, theirs, self.owner, choices)
         if clashes:
@@ -422,8 +478,9 @@ class Study:
 
         labels = {"name": "Name", "parent_id": "Inside", "color": "Color", "definition": "Definition",
                   "include_when": "Include when", "exclude_when": "Exclude when", "example": "Example",
-                  "memo": "Memo", "code_id": "Code", "description": "Description"}
-        texts = {"name", "definition", "include_when", "exclude_when", "example", "memo", "description"}
+                  "memo": "Memo", "code_id": "Code", "description": "Description", "concept": "Central concept",
+                  "status": "Status", "text": "Note"}
+        texts = {"name", "definition", "include_when", "exclude_when", "example", "memo", "description", "concept", "text"}
         out = []
         for c in clashes:
             path, record = c["path"], c["record"]
@@ -431,6 +488,10 @@ class Study:
                 title = f"Coded passage “{str(record.get('quote'))[:80]}” ({code_name(record.get('code_id'))})"
             elif path.startswith("codebook/codes/"):
                 title = f"Code “{record.get('name')}”"
+            elif path.startswith("themes/"):
+                title = f"Theme “{record.get('name')}”"
+            elif path.startswith("notes/"):
+                title = f"Note “{str(record.get('text'))[:60]}”"
             else:
                 title = f"Set “{record.get('name')}”"
             fields = []
@@ -471,7 +532,7 @@ def open_shared(db: DB, hub, address: str) -> str:
         clone = Clone(staging, hub, repo)
         clone.ensure()
         meta = clone.records(clone.fetch()).get("project.json")
-        if not meta or meta.get("format") != FORMAT or not re.fullmatch(r"[0-9a-f]{6,40}", str(meta.get("id"))):
+        if not meta or meta.get("format") not in range(1, FORMAT + 1) or not re.fullmatch(r"[0-9a-f]{6,40}", str(meta.get("id"))):
             raise ShareError("That repository does not hold a Transcriber project this version can open.")
         pid = meta["id"]
         if db.get_project(pid):

@@ -17,11 +17,11 @@
       <div class="twocol">
         <div>
           <h2>Uploaded</h2>
-          <ul class="plain"><li>Transcripts, including speaker names</li><li>Codebook and sets</li><li>Coded passages and memos</li><li x-show="audio">Audio of each recording</li></ul>
+          <ul class="plain"><li>Transcripts, including speaker names</li><li>Codebook and sets</li><li>Coded passages, themes, notes and history</li><li x-show="audio">Audio of each recording</li></ul>
         </div>
         <div>
           <h2>Stays on this computer</h2>
-          <ul class="plain"><li x-text="audio ? 'Video and original files' : 'Recordings'">Recordings</li><li>Saved exports and backups</li><li>Your tokens</li></ul>
+          <ul class="plain"><li x-text="audio ? 'Video and original files' : 'Recordings'">Recordings</li><li>Your journal, unless you include it later</li><li>Saved exports and backups</li><li>Your tokens</li></ul>
         </div>
       </div>
       <form x-on:submit.prevent="start()" class="shareform">
@@ -50,6 +50,7 @@
           <h2>Changes</h2>
           <p x-text="pendingText"></p>
           <label class="tick audiotick" x-show="s.is_owner"><input type="checkbox" x-bind:checked="s.audio" x-bind:disabled="busy" x-on:change="setAudio($event)"> Include audio</label>
+          <label class="tick audiotick"><input type="checkbox" x-bind:checked="s.journal" x-bind:disabled="busy" x-on:change="setJournal($event)"> Include my journal</label>
           <form x-on:submit.prevent="send()">
             <input type="text" maxlength="200" x-model="note" placeholder="Note (optional)" aria-label="Note about your changes">
             <div class="rowbtns">

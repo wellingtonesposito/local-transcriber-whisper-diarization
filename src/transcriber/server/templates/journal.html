@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Journal · {{ project.name }} · Transcriber{% endblock %}
+{% block scripts %}<script src="{{ asset('journal.js') }}"></script>{% endblock %}
+{% block content %}
+<div x-data="journal('{{ project.id }}')" x-init="init()">
+  <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <span>Journal</span></div>
+  <div class="head">
+    <div class="grow"><h1>Journal</h1><div class="sub">Your reflections on {{ project.name }}, and a record of how the analysis changed.</div></div>
+    <a class="btn" x-show="view === 'entries' && d && (myStatement || d.entries.some((e) => e.mine))" x-cloak href="/projects/{{ project.id }}/journal.docx" download><svg class="i"><use href="#i-down"/></svg>Export</a>
+  </div>
+
+  <div class="seg-ctl views" role="group" aria-label="View">
+    <button type="button" x-bind:class="{ on: view === 'entries' }" x-on:click="show('entries')">Entries</button>
+    <button type="button" x-bind:class="{ on: view === 'history' }" x-on:click="show('history')">History</button>
+  </div>
+
+  <template x-if="view === 'entries' && d">
+    <div class="journal">
+      <p class="muted small privacy" x-text="d.shared ? 'Shared with colleagues when you send changes.' : 'Private to you.'"></p>
+
+      <details class="card pad" x-bind:open="!myStatement">
+        <summary>Positionality statement</summary>
+        <textarea rows="4" maxlength="20000" x-model="statement" x-on:change="saveStatement()" aria-label="Positionality statement"
+                  placeholder="Who you are in relation to this study, and what you bring to reading it"></textarea>
+        <template x-for="s in d.positionality.filter((x) => !x.mine)" x-bind:key="s.id"><div class="memo"><div class="muted small" x-text="s.by"></div><p x-text="s.text"></p></div></template>
+      </details>
+
+      <form class="card pad entryform" x-on:submit.prevent="save()">
+        <select x-model="prompt" aria-label="Prompt"><option value="">No prompt</option><template x-for="p in d.prompts" x-bind:key="p"><option x-bind:value="p" x-text="p"></option></template></select>
+        <textarea rows="4" maxlength="20000" x-ref="entry" x-model="text" x-bind:placeholder="prompt || 'What are you noticing?'" aria-label="New entry"></textarea>
+        <blockquote x-show="link.coding && d.passages[link.coding]" x-text="link.coding && d.passages[link.coding] ? '“' + d.passages[link.coding].quote + '” · ' + d.passages[link.coding].media : ''"></blockquote>
+        <div class="links">
+          <select x-model="link.code" aria-label="About a code"><option value="">About a code…</option><template x-for="c in d.codes" x-bind:key="c.id"><option x-bind:value="c.id" x-text="'  '.repeat(c.depth) + c.name"></option></template></select>
+          <select x-model="link.media" aria-label="About a transcript"><option value="">About a transcript…</option><template x-for="t in d.transcripts" x-bind:key="t.id"><option x-bind:value="t.id" x-text="t.name"></option></template></select>
+          <span style="flex:1"></span>
+          <button type="button" class="btn sm ghost" x-show="editing" x-on:click="reset()">Cancel</button>
+          <button class="btn primary" x-bind:disabled="!text.trim()" x-text="editing ? 'Save changes' : 'Save entry'">Save entry</button>
+        </div>
+      </form>
+
+      <template x-for="e in d.entries" x-bind:key="e.id">
+        <article class="card pad entry">
+          <div class="muted small entryhead"><span x-text="e.when"></span><span x-show="!e.mine" x-text="e.by"></span><span style="flex:1"></span>
+            <button type="button" class="btn sm ghost" x-show="e.mine" x-on:click="edit(e)">Edit</button>
+            <button type="button" class="btn sm ghost" x-show="e.mine" x-on:click="remove(e)">Delete</button></div>
+          <p x-text="e.text"></p>
+          <blockquote x-show="d.passages[e.links.coding]"><a x-bind:href="passageUrl(e.links.coding)" x-text="d.passages[e.links.coding] ? '“' + d.passages[e.links.coding].quote + '” · ' + d.passages[e.links.coding].media : ''"></a></blockquote>
+          <div class="chips">
+            <span class="codechip still" x-show="code(e.links.code)"><span class="cdot" x-bind:style="'background:' + tint(e.links.code)"></span><span x-text="label(e.links.code)"></span></span>
+            <span class="tag" x-show="file(e.links.media)" x-text="file(e.links.media)"></span>
+          </div>
+        </article>
+      </template>
+    </div>
+  </template>
+
+  <template x-if="view === 'history' && h">
+    <div class="journal">
+      <div class="surveybar">
+        <label class="tick">Code <select x-model="about" x-on:change="loadHistory()"><option value="">All changes</option><template x-for="n in h.codes" x-bind:key="n"><option x-bind:value="n" x-text="n"></option></template></select></label>
+        <span style="flex:1"></span>
+        <span x-text="'Coding round ' + h.round"></span>
+        <button type="button" class="btn sm" x-on:click="newRound()">Start a new round</button>
+      </div>
+      <div class="card">
+        <div class="empty" x-show="!h.events.length">Nothing has changed yet.</div>
+        <ol class="history">
+          <template x-for="e in h.events" x-bind:key="e.id">
+            <li><span class="muted small num" x-text="e.when"></span><span><b x-text="e.by"></b> <span x-text="e.text"></span></span><span class="tag" x-text="'round ' + e.round"></span></li>
+          </template>
+        </ol>
+      </div>
+      <p class="muted small" x-show="h.total > h.events.length" x-text="'Showing the latest ' + h.events.length + ' of ' + h.total + ' changes.'"></p>
+    </div>
+  </template>
+</div>
+{% endblock %}

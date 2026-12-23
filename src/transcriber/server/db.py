@@ -18,7 +18,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT DEFAULT '',
     settings TEXT DEFAULT '{}', created_at REAL NOT NULL,
-    pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, share TEXT NOT NULL DEFAULT ''
+    pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, share TEXT NOT NULL DEFAULT '', round INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS media (
     id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -56,6 +56,23 @@ CREATE TABLE IF NOT EXISTS codings (
     words TEXT NOT NULL DEFAULT '[]', quote TEXT NOT NULL DEFAULT '', start_time REAL, end_time REAL,
     speaker TEXT NOT NULL DEFAULT '', placed INTEGER NOT NULL DEFAULT 1, lost INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS themes (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, id TEXT NOT NULL, name TEXT NOT NULL,
+    concept TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'candidate', position INTEGER NOT NULL DEFAULT 0,
+    code_ids TEXT NOT NULL DEFAULT '[]', created_by TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL,
+    updated_by TEXT NOT NULL DEFAULT '', updated_at REAL NOT NULL, PRIMARY KEY (project_id, id)
+);
+CREATE TABLE IF NOT EXISTS notes (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, id TEXT NOT NULL, kind TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, links TEXT NOT NULL DEFAULT '{}',
+    created_by TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL, updated_at REAL NOT NULL,
+    local INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (project_id, id)
+);
+CREATE TABLE IF NOT EXISTS history (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, id TEXT NOT NULL, at REAL NOT NULL,
+    who TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '{}',
+    round INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (project_id, id)
+);
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT, media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
     status TEXT NOT NULL, settings TEXT NOT NULL, created_at REAL NOT NULL,
@@ -74,7 +91,8 @@ CODE_COLUMNS = ("id", "parent_id", "name", "color", "definition", "include_when"
                 "memo", "created_by", "created_at", "updated_by", "updated_at", "position")
 FLAG = "INTEGER NOT NULL DEFAULT 0"
 NEW_COLUMNS = {
-    "projects": (("pinned", FLAG), ("archived", FLAG), ("share", "TEXT NOT NULL DEFAULT ''")),
+    "projects": (("pinned", FLAG), ("archived", FLAG), ("share", "TEXT NOT NULL DEFAULT ''"),
+                 ("round", "INTEGER NOT NULL DEFAULT 1")),
     "codes": (("position", FLAG),),
     "media": (("reviewed", FLAG), ("summary", "TEXT NOT NULL DEFAULT ''"), ("pinned", FLAG),
               ("opened_at", "REAL"), ("bookmark", "INTEGER"), ("coded", FLAG),
@@ -204,6 +222,7 @@ class DB:
         self._x(f"UPDATE media SET {cols} WHERE id=?", (*fields.values(), mid))
 
     def delete_media(self, mid: str) -> None:
+        self._x("DELETE FROM notes WHERE kind='familiarisation' AND target=?", (mid,))  # notes on it go with it
         self._x("DELETE FROM media WHERE id=?", (mid,))
 
     # codebook --------------------------------------------------------------------------
@@ -290,6 +309,67 @@ class DB:
             self._x("DELETE FROM codings WHERE project_id=? AND code_id=? AND rowid NOT IN "
                     "(SELECT MIN(rowid) FROM codings WHERE project_id=? AND code_id=? GROUP BY media_id, words, CASE WHEN placed = 1 THEN 0 ELSE rowid END)",
                     (pid, into, pid, into))
+
+    # themes -----------------------------------------------------------------------------
+    def list_themes(self, pid: str) -> list[dict]:
+        rows = self._q("SELECT * FROM themes WHERE project_id=? ORDER BY position, created_at", (pid,))
+        return [{**r, "code_ids": json.loads(r["code_ids"])} for r in rows]
+
+    def save_theme(self, pid: str, theme: dict) -> None:
+        names = ("id", "name", "concept", "status", "position", "code_ids", "created_by", "created_at", "updated_by",
+                 "updated_at")
+        values = {**theme, "code_ids": json.dumps(list(dict.fromkeys(theme["code_ids"])))}
+        self._x(f"INSERT OR REPLACE INTO themes(project_id,{','.join(names)}) VALUES (?,{','.join('?' * len(names))})",
+                (pid, *(values[n] for n in names)))
+
+    def delete_theme(self, pid: str, tid: str) -> None:
+        self._x("DELETE FROM themes WHERE project_id=? AND id=?", (pid, tid))
+        self._x("DELETE FROM notes WHERE project_id=? AND kind='theme' AND target=?", (pid, tid))
+
+    def replace_theme_code(self, pid: str, code_id: str, into: str | None) -> None:
+        """A code was merged into another, or deleted."""
+        with self._lock:
+            for t in self.list_themes(pid):
+                if code_id in t["code_ids"]:
+                    t["code_ids"] = [into if c == code_id else c for c in t["code_ids"] if into or c != code_id]
+                    self.save_theme(pid, t)
+
+    # notes: theme memos, familiarisation notes, the journal -----------------------------
+    def list_notes(self, pid: str, kind: str | None = None, target: str | None = None) -> list[dict]:
+        where, args = "project_id=?", [pid]
+        for column, value in (("kind", kind), ("target", target)):
+            if value is not None:
+                where += f" AND {column}=?"
+                args.append(value)
+        rows = self._q(f"SELECT * FROM notes WHERE {where} ORDER BY created_at", tuple(args))
+        return [{**r, "links": json.loads(r["links"])} for r in rows]
+
+    def get_note(self, pid: str, nid: str) -> dict | None:
+        return next((n for n in self.list_notes(pid) if n["id"] == nid), None)
+
+    def save_note(self, pid: str, note: dict) -> None:
+        names = ("id", "kind", "target", "text", "links", "created_by", "created_at", "updated_at", "local")
+        values = {**note, "links": json.dumps(note["links"])}
+        self._x(f"INSERT OR REPLACE INTO notes(project_id,{','.join(names)}) VALUES (?,{','.join('?' * len(names))})",
+                (pid, *(values[n] for n in names)))
+
+    def delete_note(self, pid: str, nid: str) -> None:
+        self._x("DELETE FROM notes WHERE project_id=? AND id=?", (pid, nid))
+
+    # history ----------------------------------------------------------------------------
+    def log(self, pid: str, who: str, action: str, **detail: Any) -> None:
+        """Note a change to the analysis. Ids and names only, never quoted text."""
+        project = self.get_project(pid)
+        self.put_history(pid, {"id": uuid.uuid4().hex, "at": time.time(), "who": who, "action": action,
+                               "detail": detail, "round": project["round"] if project else 1})
+
+    def put_history(self, pid: str, event: dict) -> None:
+        self._x("INSERT OR IGNORE INTO history(project_id,id,at,who,action,detail,round) VALUES (?,?,?,?,?,?,?)",
+                (pid, event["id"], event["at"], event["who"], event["action"], json.dumps(event["detail"]), event["round"]))
+
+    def list_history(self, pid: str, limit: int = -1) -> list[dict]:
+        rows = self._q("SELECT * FROM history WHERE project_id=? ORDER BY at DESC, rowid DESC LIMIT ?", (pid, limit))
+        return [{**r, "detail": json.loads(r["detail"])} for r in rows]
 
     # sidebar shortcuts ------------------------------------------------------------------
     def _transcripts_where(self, condition: str, order: str, limit: int = -1) -> list[dict]:

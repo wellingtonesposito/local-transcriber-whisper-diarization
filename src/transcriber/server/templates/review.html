@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_row_actions.html" import more_menu %}
 {% block title %}{{ media.filename }} · Transcriber{% endblock %}
-{% block scripts %}<script src="{{ asset('codetree.js') }}"></script><script src="{{ asset('coding.js') }}"></script><script src="{{ asset('review.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('notes.js') }}"></script><script src="{{ asset('codetree.js') }}"></script><script src="{{ asset('coding.js') }}"></script><script src="{{ asset('review.js') }}"></script>{% endblock %}
 {% block mainclass %} has-player{% endblock %}
 {% block wrapclass %} wide{% endblock %}
 {% block content %}
@@ -23,6 +23,7 @@
       <button type="button" class="code" x-bind:class="{ on: mode === 'code' }" x-bind:aria-pressed="mode === 'code'" x-on:click="setMode('code')"><svg class="i"><use href="#i-tag"/></svg>Code</button>
     </div>
     <div class="actions">
+    <button type="button" class="btn" x-data x-on:click="$dispatch('open-notes')">Notes <span class="notecount num muted"></span></button>
     <div class="menu" x-show="mode === 'code'" x-cloak x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape="open = false">
       <button type="button" class="btn" aria-haspopup="true" x-bind:aria-expanded="open" x-on:click="open = !open"><svg class="i"><use href="#i-down"/></svg>Export</button>
       <div class="menu-list" x-show="open" x-cloak x-on:click="open = false">
@@ -253,5 +254,6 @@
   </div>
 </div>
 
+{% include "_notes_panel.html" %}
 {% include "_export_modal.html" %}
 {% endblock %}

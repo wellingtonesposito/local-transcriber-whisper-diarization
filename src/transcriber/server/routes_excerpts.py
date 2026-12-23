@@ -17,16 +17,6 @@ TYPES = {"csv": "text/csv", "json": "application/json", "docx": _DOCX}
 def register(web: Web) -> None:
     app = web.app
 
-    def doc_of(m: dict) -> analysis.Doc | None:
-        rev = documents.load_revision(m) if m["status"] == "done" else None
-        if rev is None:
-            return None
-        return analysis.build_doc(m["id"], m["filename"], rev, web.db.list_codings(m["id"]), m["meta"])
-
-    def docs_of(pid: str) -> list[analysis.Doc]:
-        found = (doc_of(m) for m in sorted(web.db.list_media(pid), key=lambda m: m["filename"].lower()))
-        return [d for d in found if d is not None]
-
     def question(request: Request) -> analysis.Question:
         q = request.query_params
         unit = q.get("unit") or "overlap"
@@ -53,7 +43,7 @@ def register(web: Web) -> None:
     @app.get("/api/projects/{pid}/excerpts")
     def excerpts(request: Request, pid: str, view: str = "passages", by: str = ""):
         web.get_project_or_404(pid)
-        book, docs, q = web.db.load_codebook(pid), docs_of(pid), question(request)
+        book, docs, q = web.db.load_codebook(pid), documents.load_docs(web.db, pid), question(request)
         codes = [{"id": c.id, "name": c.name, "depth": depth, "path": list(book.path(c)), "color": book.shown_color(c)}
                  for c, depth in book.tree()]
         out = {"codes": codes, "sets": [{"id": s.id, "name": s.name} for s in book.sets],
@@ -85,7 +75,7 @@ def register(web: Web) -> None:
         if format not in TYPES:
             raise HTTPException(400, "Unknown format")
         book = web.db.load_codebook(pid)
-        chosen = passages_of(docs_of(pid), book, question(request))
+        chosen = passages_of(documents.load_docs(web.db, pid), book, question(request))
         if format == "csv":
             data = coded_export.to_csv(coded_export.rows(book, chosen))
         elif format == "json":
@@ -100,7 +90,7 @@ def register(web: Web) -> None:
         m = web.get_media_or_404(mid)
         if format not in TYPES:
             raise HTTPException(400, "Unknown format")
-        doc = doc_of(m)
+        doc = documents.load_doc(web.db, m)
         if doc is None:
             raise HTTPException(404, "No transcript yet")
         book = web.db.load_codebook(m["project_id"])
@@ -119,7 +109,7 @@ def register(web: Web) -> None:
     def export_project(pid: str):
         p = web.get_project_or_404(pid)
         try:
-            data = coded_export.to_qdpx(p["name"], web.db.load_codebook(pid), docs_of(pid))
+            data = coded_export.to_qdpx(p["name"], web.db.load_codebook(pid), documents.load_docs(web.db, pid))
         except coded_export.ExportError as e:
             raise HTTPException(400, str(e))
         return download(data, "application/zip", f"{p['name']}.qdpx")

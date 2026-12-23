@@ -1,0 +1,17 @@
+{# Familiarisation notes on one transcript, in a panel beside it. #}
+<div x-data="notes('{{ project.id }}', '{{ media.id }}')" x-init="load()" x-on:open-notes.window="show()" x-on:keydown.escape.window="open = false">
+  <aside class="card notespanel" x-show="open" x-cloak aria-label="Notes on this transcript">
+    <div class="noteshead"><h2>Notes</h2><button type="button" class="btn sm ghost icon" aria-label="Close notes" x-on:click="open = false"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="noteslist">
+      <template x-for="n in list" x-bind:key="n.id">
+        <div class="memo"><div class="muted small"><span x-text="n.by"></span> · <span x-text="n.when"></span>
+          <button type="button" class="chipx" x-show="n.mine" x-on:click="remove(n)" aria-label="Delete this note">×</button></div>
+          <p x-text="n.text"></p></div>
+      </template>
+    </div>
+    <form x-on:submit.prevent="add()">
+      <textarea rows="4" maxlength="20000" x-ref="draft" x-model="draft" placeholder="First impressions of this transcript" aria-label="New note" x-on:keydown.meta.enter="add()"></textarea>
+      <button class="btn primary sm" x-bind:disabled="!draft.trim()">Save note</button>
+    </form>
+  </aside>
+</div>

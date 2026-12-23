@@ -23,6 +23,8 @@
           if (p.codes) parts.push(count(p.codes, "code", "codes"));
           if (p.sets) parts.push(count(p.sets, "set", "sets"));
           if (p.codings) parts.push(count(p.codings, "coded passage", "coded passages"));
+          if (p.themes) parts.push(count(p.themes, "theme", "themes"));
+          if (p.notes) parts.push(count(p.notes, "note", "notes"));
           if (p.transcripts) parts.push(count(p.transcripts, "transcript", "transcripts"));
           if (p.recordings && this.s.audio) parts.push("audio of " + count(p.recordings, "recording", "recordings"));
           const removal = p.recordings && !this.s.audio ? "Sending will remove the audio from GitHub." : "";
@@ -50,6 +52,15 @@
             return;
           }
           const d = await this.run("PUT", "/audio", { on });
+          if (d) this.s = d; else event.target.checked = !on;
+        },
+        async setJournal(event) {
+          const on = event.target.checked;
+          if (on && !confirm("Share your reflexive journal and positionality statement?\n\nEveryone on this project can read what you send, and Git keeps it even if you turn this off later.")) {
+            event.target.checked = false;
+            return;
+          }
+          const d = await this.run("PUT", "/journal", { on });
           if (d) this.s = d; else event.target.checked = !on;
         },
         async add() {

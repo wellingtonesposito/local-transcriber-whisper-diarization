@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 from .. import config
+from ..core.analysis import Doc, build_doc
 from ..core.model import Edits, Transcript
 from ..core.render import ExportOptions
 from ..core.revision import Revision
@@ -77,6 +78,17 @@ def save_revision(m: dict, rev: Revision) -> None:
     if f.exists():
         _write(folder(m) / UNDO, f.read_text(encoding="utf-8"))
     _write(f, _dump(rev))
+
+
+def load_doc(db: DB, m: dict) -> Doc | None:
+    """A transcript with its coding, as analysis sees it."""
+    rev = load_revision(m) if m["status"] == "done" else None
+    return None if rev is None else build_doc(m["id"], m["filename"], rev, db.list_codings(m["id"]), m["meta"])
+
+
+def load_docs(db: DB, pid: str) -> list[Doc]:
+    found = (load_doc(db, m) for m in sorted(db.list_media(pid), key=lambda m: m["filename"].lower()))
+    return [d for d in found if d is not None]
 
 
 def can_undo(m: dict) -> bool:

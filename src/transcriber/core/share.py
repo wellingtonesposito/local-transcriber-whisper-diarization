@@ -1,6 +1,6 @@
 """A shared study as files, and how two people's changes to it are combined.
 
-Every record (a code, a set, a coding, a transcript) is one JSON file. Changes are combined by comparing three
+Every record (a code, a set, a coding, a theme, a note, a transcript) is one JSON file. Changes are combined by comparing three
 versions of each record - as last synced, yours, and theirs - field by field, so two people can work on different
 things without anything clashing, and git never has to merge a file.
 """
@@ -12,16 +12,17 @@ from dataclasses import asdict, fields
 
 from .codebook import Code, Codebook, CodeSet
 
-FORMAT = 1
+FORMAT = 2  # 2 added themes, notes and history; earlier versions of the app refuse to open it
 _ID = r"[0-9a-f-]{1,40}"
 _MID = r"[0-9a-f]{6,40}"
 # The only files read from a shared repository. Anything else in it is ignored.
 PATHS = re.compile(
     rf"project\.json|codebook/(codes|sets)/{_ID}\.json|transcripts/{_MID}/(info|transcript|revision)\.json"
+    rf"|(themes|notes|history)/{_ID}\.json"
     rf"|transcripts/{_MID}/codings/{_ID}\.json")
 _SILENT = ("updated_at", "updated_by", "position")          # not worth asking anyone about
 _FOLLOWS_TEXT = ("words", "quote", "start", "end", "speaker")  # follows the owner's transcript
-TEXT_FIELDS = ("name", "definition", "include_when", "exclude_when", "example", "memo", "description")
+TEXT_FIELDS = ("name", "definition", "include_when", "exclude_when", "example", "memo", "description", "concept", "text")
 
 Records = dict  # path -> dict
 

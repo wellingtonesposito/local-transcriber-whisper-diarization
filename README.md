@@ -184,6 +184,18 @@ Each project has an **Excerpts** page (in the sidebar).
 
 The `.qdpx` file follows the published schema; importing it into other tools has not been tried yet.
 
+### Themes, memos, journal and history
+
+- **Themes** (in the sidebar): start a theme, then drag codes onto it (or use **Add code…**). Give it a central concept, a
+  status and dated memos, and read its extracts. **Map** draws the themes and their codes and saves as SVG; **Export**
+  writes a Word report with each theme's extracts.
+- **Notes** (on a transcript): familiarisation notes, kept with that transcript and deleted with it. Codes and coded
+  passages have their own memos.
+- **Journal:** dated entries with optional prompts and a positionality statement. An entry can point to a code, a
+  transcript or a passage (**Write in journal** on the Excerpts page). It is private to you, and exports to Word.
+- **History:** who changed codes, coding and themes, and when. **Start a new round** marks a fresh pass through the data.
+  The history keeps names of codes and themes, never quoted text.
+
 ### Sharing a project
 
 A project can be shared with colleagues through a **private** GitHub repository. Sharing needs `git` and GitHub's `gh`
@@ -191,7 +203,8 @@ tool, signed in (`gh auth login`); the Setup page shows whether both are ready. 
 data agreements allow this study's data to be stored on GitHub.
 
 - **Share** (on the project) creates the repository. Then add colleagues by GitHub username.
-- **Uploaded:** transcripts (with speaker names), the codebook and sets, coded passages and memos. **Never uploaded:**
+- **Uploaded:** transcripts (with speaker names), the codebook and sets, coded passages, themes, notes, memos and the
+  history. Your journal only if you tick **Include my journal**; each person decides for their own. **Never uploaded:**
   video, original recordings, tokens, the database, exports and backups.
 - **Include audio** (off unless you tick it) also uploads an audio-only copy of each recording, about 29 MB an hour,
   without the file's metadata. Colleagues download it with **Open a shared project** or **Get changes**, and can listen
