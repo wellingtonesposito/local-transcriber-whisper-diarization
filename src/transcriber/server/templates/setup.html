@@ -56,6 +56,18 @@
     <span class="pill {{ 'done' if (has_token and info.pyannote) else ('failed' if not info.pyannote else 'queued') }}" x-text="has ? 'Token saved' : 'Action needed'">{{ 'Token saved' if has_token else 'Action needed' }}</span>
   </div>
 
+  {% set ready = github.git and github.gh and github.login %}
+  <div class="card step">
+    <span class="mk{{ '' if ready else ' warn' }}"><svg class="i"><use href="#i-{{ 'check' if ready else 'alert' }}"/></svg></span>
+    <div>
+      <h3>GitHub (only for sharing)</h3>
+      {% if ready %}<p>Signed in as {{ github.login }}.</p>
+      {% elif not github.git or not github.gh %}<p>Install <code>git</code> and <code>gh</code>, GitHub’s command-line tool, for example with <code>brew install gh</code>.</p>
+      {% else %}<p>Run <code>gh auth login</code> in a terminal to sign in.</p>{% endif %}
+    </div>
+    <span class="pill {{ 'done' if ready else 'queued' }}">{{ 'Ready' if ready else 'Not set up' }}</span>
+  </div>
+
   <div class="card step" x-data="nameForm({{ user_name | tojson | forceescape }})">
     <span class="mk"><svg class="i"><use href="#i-tag"/></svg></span>
     <div>

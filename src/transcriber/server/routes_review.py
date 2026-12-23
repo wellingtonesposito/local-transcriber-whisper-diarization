@@ -192,9 +192,10 @@ def register(web: Web) -> None:
         if m["status"] != "done":
             return RedirectResponse(f"/projects/{m['project_id']}", status_code=303)
         web.db.update_media(mid, opened_at=time.time())  # for "Recent" in the sidebar
+        has_recording = sharing.recording_path(m).exists()
         return web.page(request, "review.html", media=m, project=web.get_project_or_404(m["project_id"]),
-                        has_recording=sharing.recording_path(m).exists(), readonly=readonly(m["project_id"]),
-                        exporters=get_exporters().values(), is_video=m["ext"] in VIDEO_EXTS, nav_sub="transcripts")
+                        exporters=get_exporters().values(), nav_sub="transcripts", has_recording=has_recording,
+                        is_video=has_recording and m["ext"] in VIDEO_EXTS)
 
     @app.get("/media/{mid}/file")
     def media_file(mid: str):

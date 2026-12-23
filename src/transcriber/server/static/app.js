@@ -106,6 +106,10 @@
           return r.pinned;
         } catch (e) { toast(e.message); return !pinned; }
       },
+      async openShared(repo) {
+        try { window.location.href = "/projects/" + (await api("POST", "/api/shared/open", { repo })).project_id; }
+        catch (e) { toast(e.message); }
+      },
       async setArchived(pid, archived) {
         try {
           await api("PUT", "/api/projects/" + pid + "/archived", { archived });

@@ -184,7 +184,7 @@ class Clone:
             target = self.path / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
-        self._git("add", "--all")
+        self._git("-c", f"core.excludesFile={os.devnull}", "add", "--all")  # ignore personal ignore lists
         identity = ["-c", f"user.name={author}", "-c", f"user.email={author}@users.noreply.github.com",
                     "-c", "commit.gpgsign=false"]
         _run(["git", *identity, "commit", "--quiet", "--allow-empty", "--no-verify", "-m", message], cwd=self.path)

@@ -283,3 +283,22 @@ def test_merge_keeps_both_sides_of_a_set():
     theirs = {"codebook/sets/s.json": {"name": "S", "code_ids": ["b", "d"]}}
     merged, clashes = merge(base, mine, theirs, owner=True)
     assert clashes == [] and merged["codebook/sets/s.json"]["code_ids"] == ["b", "c", "d"]
+
+
+def test_pages_for_the_owner_and_a_colleague(people, study):
+    from test_server import _TagBalance
+    ana, bo, _ = people
+    pid, mid = study["pid"], study["mid"]
+    for who in (ana, bo):
+        for url in ("/", f"/projects/{pid}", f"/projects/{pid}/files", f"/projects/{pid}/transcripts",
+                    f"/projects/{pid}/share", f"/media/{mid}", "/setup"):
+            r = who.get(url)
+            assert r.status_code == 200 and _TagBalance(r.text).errors == [], (url, r.status_code, _TagBalance(r.text).errors)
+    theirs, mine = bo.get(f"/projects/{pid}").text, ana.get(f"/projects/{pid}").text
+    assert "Shared by ana" in theirs and "Drop recordings here" not in theirs and "Delete transcript" not in theirs
+    assert "Drop recordings here" in mine and "Delete transcript" in mine
+    assert "Delete transcript" not in bo.get(f"/projects/{pid}/transcripts").text
+    assert "Attach recording" in bo.get(f"/media/{mid}").text and "Attach recording" not in ana.get(f"/media/{mid}").text
+    status = ana.ok("get", f"/api/projects/{pid}/share")
+    assert status["is_owner"] and status["private"] and status["people"] == ["ana"] and status["problem"] == ""
+    assert not bo.ok("get", f"/api/projects/{pid}/share")["is_owner"]

@@ -1,11 +1,12 @@
 {% from "_row_actions.html" import more_menu %}
+{% set lent = project.share and project.share.me != project.share.owner %}  {# shared with you: the owner's files #}
 {% set stage_labels = {'prepare': 'Preparing audio', 'transcribe': 'Transcribing', 'diarize': 'Identifying speakers', 'align': 'Finishing'} %}
 {% set status_labels = {'uploaded': 'Ready', 'queued': 'Queued', 'running': 'Transcribing', 'done': 'Transcribed', 'failed': 'Needs attention', 'cancelled': 'Cancelled'} %}
 {% if media %}
 <div class="card files" x-data>
   <div class="top">
     <div class="grow"><h2>Recordings</h2><span class="pill count">{{ media | length }}</span></div>
-    {% if pending %}
+    {% if pending and not lent %}
     <button class="btn sm primary" x-on:click="$store.app.transcribe('{{ project.id }}')"><svg class="i"><use href="#i-play"/></svg>Transcribe {{ pending }} file{{ '' if pending == 1 else 's' }}</button>
     {% endif %}
   </div>
@@ -29,6 +30,9 @@
       {% endif %}
     </div>
     <div class="fact">
+      {% if lent %}
+        {% if m.status == 'done' %}<a class="btn sm ghost" href="/media/{{ m.id }}">Open transcript</a>{% endif %}
+      {% else %}
       {% if m.status in ('running', 'queued') %}
         <button class="btn sm ghost" x-on:click="$store.app.post('/api/media/{{ m.id }}/cancel')">Cancel</button>
       {% elif m.status == 'done' %}
@@ -43,6 +47,7 @@
       {% endcall %}
       {% if m.status not in ('running',) %}
         <button class="btn sm ghost icon" aria-label="Remove {{ m.filename }}" title="Remove file" x-on:click="$store.app.removeMedia('{{ m.id }}', {{ m.filename | tojson | forceescape }}, {{ 'true' if m.status == 'done' else 'false' }}, {{ coded_counts.get(m.id, 0) }})"><svg class="i" style="width:16px;height:16px"><use href="#i-trash"/></svg></button>
+      {% endif %}
       {% endif %}
     </div>
     {% if m.status == 'failed' %}

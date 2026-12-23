@@ -142,7 +142,7 @@ def create_app(runner=None, data_path: Path | None = None, hub=None) -> FastAPI:
         except Exception:
             pass
         return {"info": info, "ffmpeg": ffmpeg, "has_token": config.has_hf_token(), "diar_cached": cached,
-                "data_dir": str(config.data_dir()), "user_name": config.get_user_name()}
+                "data_dir": str(config.data_dir()), "user_name": config.get_user_name(), "github": app.state.hub.status()}
 
     # --- JSON API: setup ---------------------------------------------------------------------
     @app.post("/api/setup/token")

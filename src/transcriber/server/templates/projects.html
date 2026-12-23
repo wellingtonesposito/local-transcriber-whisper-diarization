@@ -2,9 +2,10 @@
 {% from "_row_actions.html" import pin_button %}
 {% block title %}Projects · Transcriber{% endblock %}
 {% block content %}
-<div x-data="{ open: false }" x-on:keydown.escape.window="open = false">
+<div x-data="{ open: false, joining: false, repo: '', busy: false }" x-on:keydown.escape.window="open = false; joining = false">
   <div class="head">
     <div class="grow"><h1>Projects</h1><div class="sub">Each project holds the recordings for one study.</div></div>
+    <button class="btn" x-on:click="joining = true; setTimeout(() => $refs.repo.focus(), 40)"><svg class="i"><use href="#i-share"/></svg>Open a shared project</button>
     <button class="btn primary" x-on:click="open = true; $nextTick(() => $refs.name.focus())"><svg class="i"><use href="#i-plus"/></svg>New project</button>
   </div>
 
@@ -13,7 +14,7 @@
     <div class="projwrap">
     <a class="card proj" href="/projects/{{ p.id }}">
       <div class="ico"><svg class="i"><use href="#i-folder"/></svg></div>
-      <div><h3>{{ p.name }}</h3><p>{{ p.description }}</p></div>
+      <div><h3>{{ p.name }}</h3><p>{{ p.description }}</p>{% if p.share %}<span class="tag"><svg class="i"><use href="#i-share"/></svg>{{ 'Shared by ' + p.share.owner if p.share.me != p.share.owner else 'Shared' }}</span>{% endif %}</div>
       <div>
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ ((p.n_done / p.n_files) * 100) | round | int if p.n_files else 0 }}"><i style="width: {{ ((p.n_done / p.n_files) * 100) | round | int if p.n_files else 0 }}%"></i></div>
         <div class="meta">
@@ -30,6 +31,17 @@
       <b style="color:var(--text)">Create a project</b>
       <span>Group recordings, settings and exports for a study</span>
     </button>
+  </div>
+
+  <div class="scrim" x-show="joining" x-cloak x-on:click.self="joining = false" role="dialog" aria-modal="true" aria-labelledby="join-title">
+    <form class="modal small" x-on:submit.prevent="busy = true; $store.app.openShared(repo).finally(() => busy = false)">
+      <h2 id="join-title">Open a shared project</h2>
+      <label class="field" style="margin-top:14px">Repository <input type="text" x-model="repo" x-ref="repo" required maxlength="200" placeholder="owner/name or its GitHub address"></label>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px">
+        <button type="button" class="btn" x-on:click="joining = false">Cancel</button>
+        <button class="btn primary" x-bind:disabled="busy" x-text="busy ? 'Opening…' : 'Open'">Open</button>
+      </div>
+    </form>
   </div>
 
   <div class="scrim" x-show="open" x-cloak x-on:click.self="open = false" role="dialog" aria-modal="true" aria-labelledby="np-title">

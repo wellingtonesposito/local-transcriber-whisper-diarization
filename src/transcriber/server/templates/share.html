@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Sharing · {{ project.name }} · Transcriber{% endblock %}
+{% block scripts %}<script src="{{ asset('share.js') }}"></script>{% endblock %}
+{% block content %}
+<div x-data="share('{{ project.id }}')" x-init="load()" x-on:keydown.escape.window="clashes = null">
+  <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <span>Sharing</span></div>
+  <div class="head"><div class="grow"><h1>Sharing</h1><div class="sub">Work on {{ project.name }} with colleagues through a private GitHub repository.</div></div></div>
+
+  <div class="card empty" x-show="!s" style="padding: 40px 20px">Checking GitHub…</div>
+
+  <template x-if="s && !s.shared">
+    <div class="card pad">
+      <div class="notice" x-show="!s.tools.login" style="margin-top:0">
+        <span x-text="!s.tools.git || !s.tools.gh ? 'Sharing needs the git and gh tools.' : 'You are not signed in to GitHub.'"></span>
+        <a href="/setup">See Setup</a>
+      </div>
+      <div class="twocol">
+        <div>
+          <h2>Uploaded</h2>
+          <ul class="plain"><li>Transcripts, including speaker names</li><li>Codebook and sets</li><li>Coded passages and memos</li></ul>
+        </div>
+        <div>
+          <h2>Stays on this computer</h2>
+          <ul class="plain"><li>Recordings</li><li>Saved exports and backups</li><li>Your tokens</li></ul>
+        </div>
+      </div>
+      <form x-on:submit.prevent="start()" class="shareform">
+        <label class="field">Repository name <input type="text" maxlength="100" required x-model="name"></label>
+        <label class="tick"><input type="checkbox" x-model="allowed"> This study’s data may be stored on GitHub</label>
+        <p class="muted small">GitHub keeps the history of what you send, including text you later remove.</p>
+        <div><button class="btn primary" x-bind:disabled="!allowed || !name || !s.tools.login || busy" x-text="busy ? 'Creating…' : 'Create private repository'">Create private repository</button></div>
+      </form>
+    </div>
+  </template>
+
+  <template x-if="s && s.shared">
+    <div>
+      <div class="sharehead">
+        <a x-bind:href="s.url" target="_blank" rel="noopener" x-text="s.repo"></a>
+        <span class="pill done" x-show="s.private === true">Private</span>
+        <span class="pill failed" x-show="s.private === false">Public: nothing will be sent</span>
+        <span class="muted small" x-show="!s.is_owner" x-text="'Shared by ' + s.owner"></span>
+      </div>
+      <div class="notice" x-show="s.problem" x-text="s.problem"></div>
+
+      <div class="twocards">
+        <section class="card pad" aria-label="Changes">
+          <h2>Changes</h2>
+          <p x-text="pendingText"></p>
+          <form x-on:submit.prevent="send()">
+            <input type="text" maxlength="200" x-model="note" placeholder="Note (optional)" aria-label="Note about your changes">
+            <div class="rowbtns">
+              <button class="btn primary" x-bind:disabled="busy">Send changes</button>
+              <button type="button" class="btn" x-bind:disabled="busy" x-on:click="get()">Get changes</button>
+            </div>
+          </form>
+          <p class="muted small" x-show="s.synced_at" x-text="'Last synced ' + when(s.synced_at)"></p>
+          <p class="muted small" x-show="busy" role="status">Talking to GitHub…</p>
+        </section>
+
+        <section class="card pad" aria-label="People" x-show="s.is_owner">
+          <h2>People</h2>
+          <ul class="people">
+            <template x-for="p in s.people" x-bind:key="p"><li><span x-text="p"></span><span class="muted small" x-text="p === s.owner ? 'owner' : 'can code'"></span></li></template>
+            <template x-for="p in s.invited" x-bind:key="p"><li><span x-text="p"></span><span class="muted small">invited</span></li></template>
+          </ul>
+          <form class="rowbtns" x-on:submit.prevent="add()">
+            <input type="text" maxlength="40" x-model="username" placeholder="GitHub username" aria-label="GitHub username">
+            <button class="btn" x-bind:disabled="!username || busy">Add</button>
+          </form>
+        </section>
+      </div>
+      <button type="button" class="btn sm ghost" x-show="s.is_owner" x-on:click="stop()" style="margin-top:14px">Stop sharing from this computer</button>
+    </div>
+  </template>
+
+  <div class="scrim" x-show="clashes" x-cloak role="dialog" aria-modal="true" aria-labelledby="clash-title">
+    <div class="modal small clashes">
+      <h2 id="clash-title">Changed by both of you</h2>
+      <template x-for="c in (clashes || [])" x-bind:key="c.path">
+        <fieldset class="clash">
+          <legend x-text="c.title"></legend>
+          <p class="muted small" x-show="c.removed" x-text="c.removed === 'mine' ? 'You removed it; they changed it.' : 'They removed it; you changed it.'"></p>
+          <template x-for="f in c.fields" x-bind:key="f.name">
+            <div class="versions">
+              <div class="muted small" x-text="f.label"></div>
+              <div><b>Yours</b> <span x-text="f.mine || '(empty)'"></span></div>
+              <div><b>Theirs</b> <span x-text="f.theirs || '(empty)'"></span></div>
+              <textarea rows="2" x-show="picks[c.path] === 'edit' && f.text" x-bind:aria-label="'Combined ' + f.label" x-model="edits[c.path][f.name]"></textarea>
+            </div>
+          </template>
+          <div class="seg-ctl" role="group" aria-label="Which to keep">
+            <button type="button" x-bind:class="{ on: picks[c.path] === 'mine' }" x-on:click="picks[c.path] = 'mine'" x-text="c.removed === 'mine' ? 'Keep removed' : 'Keep mine'"></button>
+            <button type="button" x-bind:class="{ on: picks[c.path] === 'theirs' }" x-on:click="picks[c.path] = 'theirs'" x-text="c.removed === 'theirs' ? 'Keep removed' : 'Keep theirs'"></button>
+            <button type="button" x-show="c.fields.some((f) => f.text)" x-bind:class="{ on: picks[c.path] === 'edit' }" x-on:click="picks[c.path] = 'edit'">Edit</button>
+          </div>
+        </fieldset>
+      </template>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px">
+        <button type="button" class="btn" x-on:click="clashes = null">Cancel</button>
+        <button type="button" class="btn primary" x-bind:disabled="!decided || busy" x-on:click="decide()">Apply</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

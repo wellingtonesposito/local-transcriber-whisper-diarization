@@ -30,13 +30,13 @@
         volume: Number.isFinite(parseFloat(store("transcriber.volume"))) ? parseFloat(store("transcriber.volume")) : 1,
         muted: store("transcriber.muted") === "1",
         theater: store("transcriber.theater") === "1",
-        bookmark: null, adding: null, selection: null, renaming: null,
+        bookmark: null, adding: null, selection: null, renaming: null, readonly: false,
         find: { open: false, query: "", replace: "", matchCase: false, wholeWord: true, matches: [], at: -1 },
 
         // Looked up directly: $refs depends on which element's handler is running.
         get player() { return document.querySelector('.review [x-ref="player"]'); },
         get version() { return Alpine.store("exp").version; },
-        get editable() { return this.version === "revised" && this.mode === "revise"; },
+        get editable() { return this.version === "revised" && this.mode === "revise" && !this.readonly; },
         get pct() { return this.total ? Math.min(100, (this.cur / this.total) * 100) : 0; },
         get bookmarkRow() { return this.bookmark === null ? null : this.rows.find((r) => r.id === this.bookmark) || null; },
         get findLabel() {
@@ -92,6 +92,7 @@
           this.speakers = d.speakers;
           this.info = d.media;
           this.canUndo = d.can_undo;
+          this.readonly = d.readonly;
           this.bookmark = d.bookmark;
           this.reviewed = d.reviewed;
           if (!this.total) this.total = d.media.duration || 0;
@@ -185,7 +186,21 @@
         },
 
         // ---- playback ----
-        toggle() { const p = this.player; this.stopAt = null; if (p.paused) p.play().catch(() => {}); else p.pause(); },
+        toggle() {
+          const p = this.player; this.stopAt = null;
+          if (p.paused) p.play().catch(() => { if (p.error) toast("Attach the recording to play it."); });
+          else p.pause();
+        },
+        // A recording that arrived by another route; the server checks it is the one that was transcribed.
+        async attachRecording(event) {
+          const file = event.target.files[0];
+          event.target.value = "";
+          if (!file) return;
+          toast("Checking the file…");
+          const r = await fetch(url + "/recording", { method: "PUT", body: file });
+          if (r.ok) window.location.reload();
+          else toast((await r.json().catch(() => ({}))).detail || "The file could not be attached.");
+        },
         onPlay() { this.playing = true; cancelAnimationFrame(raf); const loop = () => { this.sync(); if (this.playing) raf = requestAnimationFrame(loop); }; loop(); },
         onPause() { this.playing = false; cancelAnimationFrame(raf); this.sync(); },
         seek(r) { const p = this.player; p.currentTime = r.start; p.play().catch(() => {}); },

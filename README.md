@@ -148,6 +148,26 @@ and drag them to reorder, nest or merge, as in the codebook. The audio plays wit
 Codes stay on their words when you correct the text or change speakers. Removing coded words removes the code with them
 (**Undo** brings both back). Deleting a transcript keeps the quoted passages in a list in the coding view.
 
+### Sharing a project
+
+A project can be shared with colleagues through a **private** GitHub repository. Sharing needs `git` and GitHub's `gh`
+tool, signed in (`gh auth login`); the Setup page shows whether both are ready. Check first that your ethics approval and
+data agreements allow this study's data to be stored on GitHub.
+
+- **Share** (on the project) creates the repository. Then add colleagues by GitHub username.
+- **Uploaded:** transcripts (with speaker names), the codebook and sets, coded passages and memos. **Never uploaded:**
+  recordings, tokens, the database, exports and backups.
+- A colleague uses **Open a shared project** on the Projects page and enters `owner/name`.
+- **Send changes** and **Get changes** move work between you. Changes to different things combine. If you both changed the
+  same thing, you choose yours, theirs, or an edited version.
+- Only the person who shared the project can change transcripts and recordings; colleagues code and write memos. The app
+  enforces this. GitHub itself gives collaborators write access to a personal repository.
+- Send recordings by another route. **Attach recording** (on the transcript page) accepts only the exact file that was
+  transcribed. Coding works without it.
+
+Git keeps history: text you remove stays in the repository's past until you rewrite that history. Colleagues also keep
+what they have already received, including transcripts you later delete. A public repository is refused.
+
 ### Export formats
 
 | Format | Use it for |
@@ -220,13 +240,14 @@ projects/<project>/media/<file>/
     revision.json                       your Revised copy (revision.undo.json: one step back)
     exports/                            text copies of what you exported
 backups/<date>/                         database and transcripts, saved before an app update changes the database
+shared/<project>/                       the local copy of a shared project's repository
 ```
 
 Transcripts corrected with an earlier version of the app keep those corrections: they are carried into the Revised copy
 when you first open the transcript.
 
-The server only accepts connections from this computer (`127.0.0.1`), rejects requests from other web sites, and loads no
-resources from the internet.
+The server only accepts connections from this computer (`127.0.0.1`), rejects requests from other web sites, and its pages
+load no resources from the internet. It contacts GitHub only for projects you share or open.
 
 ## Troubleshooting
 
