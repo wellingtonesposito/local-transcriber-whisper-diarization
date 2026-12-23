@@ -1,0 +1,39 @@
+{# Which codes are drawn on the transcript. #}
+<template x-if="mode === 'code'">
+  <aside class="card codes" aria-label="Filter codes">
+    <h2><span>Codes shown</span><a href="/projects/{{ project.id }}/codebook">Codebook</a></h2>
+    <p class="muted small" x-show="!codes.length">No codes yet. Select some words to make your first one.</p>
+    <template x-if="codeSets.length">
+      <select aria-label="Code set" x-model="filter.set">
+        <option value="">All codes</option>
+        <template x-for="s in codeSets" x-bind:key="s.id"><option x-bind:value="s.id" x-text="s.name"></option></template>
+      </select>
+    </template>
+    <template x-if="coders.length > 1">
+      <select aria-label="Coded by" x-model="filter.coder">
+        <option value="">Everyone’s coding</option>
+        <template x-for="name in coders" x-bind:key="name"><option x-bind:value="name" x-text="name"></option></template>
+      </select>
+    </template>
+    <template x-for="c in codes" x-bind:key="c.id">
+      <label x-bind:style="'padding-left:' + (c.depth * 18) + 'px'">
+        <input type="checkbox" x-bind:checked="codeChecked(c)" x-on:change="toggleCode(c, $event.target.checked)">
+        <span class="cdot" x-bind:style="'background:' + c.color"></span><span class="t" x-text="c.name" x-bind:title="c.path.join(' › ')"></span>
+        <span class="n" x-text="count(c.id) || ''"></span>
+      </label>
+    </template>
+    <div class="sep"></div>
+    <label><input type="checkbox" x-model="filter.only"> Only coded excerpts</label>
+
+    <details x-show="unplaced.length">
+      <summary x-text="unplaced.length + (unplaced.length === 1 ? ' passage no longer in the text' : ' passages no longer in the text')"></summary>
+      <template x-for="u in unplaced" x-bind:key="u.id">
+        <div class="lost">
+          <blockquote x-text="'“' + u.quote + '”'"></blockquote>
+          <div class="muted small" x-text="label(u.code_id)"></div>
+          <button type="button" class="btn sm ghost" x-on:click="dismiss(u)">Dismiss</button>
+        </div>
+      </template>
+    </details>
+  </aside>
+</template>

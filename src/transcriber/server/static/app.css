@@ -380,6 +380,51 @@ ol.how { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 1
 .setcodes label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .plist { max-height: 200px; overflow: auto; margin: 8px 0; padding-left: 20px; font-size: 13.5px; }
 @media (max-width: 900px) { .cbook { grid-template-columns: 1fr; } }
+/* ---- coding ---- */
+.review.coding, .review.has-video.coding { display: grid; grid-template-columns: minmax(0, 1fr) 260px; grid-template-areas: "tx codes"; gap: 20px; align-items: start; }
+.review.coding .tx { grid-area: tx; position: relative; }
+.review.coding .media { display: none; }
+.review.has-video.coding.picture { grid-template-areas: "tx media" "tx codes"; grid-template-rows: auto 1fr; }
+.review.has-video.coding.picture .media { display: block; grid-area: media; position: static; }
+.codes { grid-area: codes; position: sticky; top: 20px; max-height: calc(100vh - 170px); overflow: auto; padding: 12px; font-size: 13.5px; }
+.codes h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; display: flex; justify-content: space-between; gap: 8px; }
+.codes h2 a { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.codes select { font-size: 13px; padding: 5px 8px; margin-bottom: 8px; }
+.codes label, .tick { display: flex; align-items: center; gap: 7px; cursor: pointer; padding: 2px 0; }
+.tick { font-size: 13px; color: var(--muted); }
+.codes label .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.codes label .n { color: var(--muted); font-size: 12px; }
+.codes .sep { border-top: 1px solid var(--border); margin: 10px 0 8px; }
+.lost { border-top: 1px solid var(--border); padding: 8px 0 0; margin-top: 8px; }
+.lost blockquote { margin: 0 0 2px; }
+.lost .btn { padding: 2px 8px; }
+.code-layer { position: absolute; inset: 0; pointer-events: none; }
+.code-line { position: absolute; height: 3px; border-radius: 2px; }
+.code-label { position: absolute; pointer-events: auto; border: 0; background: transparent; padding: 0; font-size: 11px; line-height: 13px; white-space: nowrap; color: var(--muted); cursor: pointer; }
+.code-label:hover { color: var(--text); text-decoration: underline; }
+.w.coded { cursor: pointer; }
+.w.sel { background: color-mix(in srgb, var(--blue) 28%, transparent); }
+.picker, .codecard { position: absolute; z-index: 20; box-shadow: var(--shadow-lg); border-color: var(--border-strong); padding: 8px; font-size: 13.5px; }
+.picker { width: 290px; }
+.codecard { width: 280px; }
+.picker input[type=text] { font-size: 13.5px; padding: 6px 9px; margin: 6px 0; }
+.picker .list { max-height: 232px; overflow: auto; }
+.pick { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; color: var(--text); text-align: left; padding: 5px 6px; border-radius: 7px; font-size: 13.5px; }
+.pick:hover { background: var(--surface-2); }
+.pick[aria-pressed=true] { background: color-mix(in srgb, var(--blue) 14%, var(--surface)); }
+.pick kbd { font: inherit; font-size: 11px; width: 14px; color: var(--muted); text-align: center; flex: none; }
+.pick .t { flex: 1; min-width: 0; }
+.picker .foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.codecard .item + .item { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px; }
+.codecard .name { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+.codecard textarea { min-height: 44px; font-size: 13px; margin: 6px 0 4px; padding: 6px 8px; }
+.marks { position: relative; height: 9px; margin-top: 4px; }
+.marks button { position: absolute; top: 0; height: 9px; min-width: 4px; padding: 0; border: 0; border-radius: 3px; cursor: pointer; }
+@media (max-width: 1000px) {
+  .review.coding, .review.has-video.coding, .review.has-video.coding.picture { grid-template-columns: minmax(0, 1fr); grid-template-areas: "codes" "tx"; grid-template-rows: none; }
+  .review.has-video.coding.picture { grid-template-areas: "media" "codes" "tx"; }
+  .codes { position: static; max-height: 220px; }
+}
 @media (max-width: 1000px) { .work { grid-template-columns: 1fr; } .review.has-video { grid-template-columns: minmax(0, 1fr); grid-template-areas: "media" "tx"; } .settings { position: static; } .media { position: static; } .modal { grid-template-columns: 1fr; } .modal .r { border-radius: 0 0 18px 18px; } }
 @media (max-width: 760px) {
   .fmts { grid-template-columns: 1fr; }

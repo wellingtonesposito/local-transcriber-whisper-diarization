@@ -5,7 +5,7 @@
   document.addEventListener("alpine:init", () => {
     const { api, toast, store, refreshNav } = window.Transcriber;
 
-    Alpine.data("review", (mid, reviewedInitial) => {
+    Alpine.data("review", (mid, reviewedInitial, pid) => {
       // Kept outside Alpine's reactive state: thousands of word timings would make every update expensive.
       const words = new Map();    // excerpt id -> [[word, start, end], ...]
       const segTurn = new Map();  // excerpt id -> turn id
@@ -23,7 +23,7 @@
         return w.map((x) => [x[1], x[2]]);
       }
 
-      return {
+      const revising = {
         rows: [], turns: [], speakers: [], info: {}, blocks: [],
         active: -1, activeTurn: -1, editing: null, loading: true, reviewed: !!reviewedInitial, canUndo: false,
         playing: false, cur: 0, total: 0, rate: 1, rates: [0.75, 1, 1.25, 1.5], minRate: 0.25, maxRate: 3,
@@ -36,7 +36,7 @@
         // Looked up directly: $refs depends on which element's handler is running.
         get player() { return document.querySelector('.review [x-ref="player"]'); },
         get version() { return Alpine.store("exp").version; },
-        get editable() { return this.version === "revised"; },
+        get editable() { return this.version === "revised" && this.mode === "revise"; },
         get pct() { return this.total ? Math.min(100, (this.cur / this.total) * 100) : 0; },
         get bookmarkRow() { return this.bookmark === null ? null : this.rows.find((r) => r.id === this.bookmark) || null; },
         get findLabel() {
@@ -54,6 +54,7 @@
           const stamp = () => { lastUserScroll = Date.now(); };
           window.addEventListener("wheel", stamp, { passive: true });
           window.addEventListener("touchmove", stamp, { passive: true });
+          this.initCoding();
         },
 
         async load() {
@@ -61,6 +62,7 @@
           try { this.apply(await api("GET", url + "/transcript?version=" + this.version)); }
           catch (e) { toast(e.message); }
           this.loading = false;
+          if (first && this.wantsCoding) this.$nextTick(() => this.setMode("code"));
           // Reopening a transcript with a "stopped here" flag takes you back to it.
           // (after a moment, so the speaker strip and resume bar have taken their space first)
           if (first && this.bookmarkRow) setTimeout(() => this.resume(), 250);
@@ -88,6 +90,7 @@
           // Blocks can merge or split; stay in edit mode on whichever one now holds that excerpt.
           if (this.editing !== null) this.editing = segTurn.get(this.editing) ?? null;
           if (this.find.open) this.$nextTick(() => this.runFind(false));
+          if (this.mode === "code") { this.findCodedTurns(); this.$nextTick(() => this.scheduleDraw()); }
         },
         // Send one change and show the result. Returns the document, or null if it failed.
         async send(method, path, body) {
@@ -149,6 +152,13 @@
           // The trailing space keeps sentences apart when text is selected and copied.
           return tokens(seg).map((t, i) => '<span class="w" id="w-' + seg.id + "-" + i + '" data-i="' + i + '">' + esc(t) + "</span>").join(" ") + " ";
         },
+        // Every word in order, with the id that codes are attached to and where it is on the page.
+        wordList() {
+          const out = [];
+          for (const r of this.rows) (words.get(r.id) || []).forEach((w, i) => out.push({ id: w[3], seg: r.id, i, start: w[1], end: w[2], deleted: r.deleted }));
+          return out;
+        },
+        turnOf(segId) { return segTurn.get(segId); },
         wordClick(e, seg) {
           const el = e.target.closest(".w");
           if (!el || !window.getSelection().isCollapsed) return;  // selecting words is not a request to play
@@ -157,7 +167,7 @@
         },
 
         // ---- playback ----
-        toggle() { const p = this.player; if (p.paused) p.play().catch(() => {}); else p.pause(); },
+        toggle() { const p = this.player; this.stopAt = null; if (p.paused) p.play().catch(() => {}); else p.pause(); },
         onPlay() { this.playing = true; cancelAnimationFrame(raf); const loop = () => { this.sync(); if (this.playing) raf = requestAnimationFrame(loop); }; loop(); },
         onPause() { this.playing = false; cancelAnimationFrame(raf); this.sync(); },
         seek(r) { const p = this.player; p.currentTime = r.start; p.play().catch(() => {}); },
@@ -211,6 +221,7 @@
         sync() {
           const p = this.player, t = p.currentTime;
           if (Math.abs(t - this.cur) > 0.03) this.cur = t;
+          if (this.stopAt !== null && t >= this.stopAt) { this.stopAt = null; p.pause(); }
           let lo = 0, hi = this.rows.length - 1, found = -1;
           while (lo <= hi) { const mid = (lo + hi) >> 1; if (this.rows[mid].start <= t + 0.05) { found = mid; lo = mid + 1; } else hi = mid - 1; }
           const row = found >= 0 ? this.rows[found] : null;
@@ -232,7 +243,7 @@
           curEl = el;
           if (el) {
             el.classList.add("now");
-            if (this.playing && Date.now() - lastUserScroll > 4000) this.follow(el);
+            if (this.playing && !this.picker && !this.card && Date.now() - lastUserScroll > 4000) this.follow(el);
           }
         },
 
@@ -288,7 +299,9 @@
         },
         async undo() {
           if (!this.canUndo) return;
-          if (await this.send("POST", "/undo", {})) toast("Last change undone. Press Undo again to bring it back.");
+          if (!await this.send("POST", "/undo", {})) return;
+          if (this.mode === "code") await this.loadCoding();
+          toast("Last change undone. Press Undo again to bring it back.");
         },
 
         // ---- speakers: reassign one sentence, or any selected run of words ----
@@ -296,9 +309,10 @@
           const d = await this.send("PUT", "/segments/" + seg.id, { speaker });
           if (d && this.editing !== null) this.editing = segTurn.get(seg.id) ?? null;
         },
-        selectionChanged() {
+        // The first and last word of the text the reader has selected, or null.
+        selectedRange() {
           const sel = window.getSelection();
-          if (!this.editable || this.editing !== null || !sel.rangeCount || sel.isCollapsed) { this.selection = null; return; }
+          if (!sel.rangeCount || sel.isCollapsed) return null;
           const range = sel.getRangeAt(0);
           const picked = [...this.$root.querySelectorAll(".flow .w")].filter((w) => range.intersectsNode(w));
           // A double-click also selects a word; ignore selections that only brush the edge of a neighbour.
@@ -306,13 +320,18 @@
             const r = document.createRange(); r.selectNodeContents(w);
             return range.compareBoundaryPoints(Range.END_TO_START, r) < 0 && range.compareBoundaryPoints(Range.START_TO_END, r) > 0;
           });
-          if (!words.length) { this.selection = null; return; }
+          if (!words.length) return null;
           const at = (w) => ({ id: Number(w.closest("[data-seg]").dataset.seg), word: Number(w.dataset.i) });
-          const rect = range.getBoundingClientRect();
+          return { start: at(words[0]), end: at(words[words.length - 1]), rect: range.getBoundingClientRect() };
+        },
+        selectionChanged(event) {
+          if (this.mode === "code") { this.pickFromSelection(event); return; }
+          const range = this.editable && this.editing === null ? this.selectedRange() : null;
+          if (!range) { this.selection = null; return; }
           this.selection = {
-            start: at(words[0]), end: at(words[words.length - 1]),
-            x: Math.max(180, Math.min(window.innerWidth - 180, rect.left + rect.width / 2)),
-            y: Math.max(70, rect.top - 8),
+            start: range.start, end: range.end,
+            x: Math.max(180, Math.min(window.innerWidth - 180, range.rect.left + range.rect.width / 2)),
+            y: Math.max(70, range.rect.top - 8),
           };
         },
         async assign(speaker) {
@@ -424,6 +443,8 @@
           if (d) toast(d.result + (d.result === 1 ? " replacement" : " replacements") + " made. Undo reverses them.");
         },
       };
+      // Coding lives in coding.js; copying descriptors keeps its getters working.
+      return Object.defineProperties(revising, Object.getOwnPropertyDescriptors(window.Transcriber.coding(mid, pid)));
     });
   });
 })();

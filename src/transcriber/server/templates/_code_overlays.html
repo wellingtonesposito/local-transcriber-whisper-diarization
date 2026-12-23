@@ -1,0 +1,33 @@
+{# The two floating panels of the coding view. They sit inside the transcript card, so they scroll with the words. #}
+<template x-if="picker">
+  <div class="card picker" role="dialog" aria-label="Code the selected words" x-bind:style="'left:' + picker.x + 'px; top:' + picker.y + 'px'"
+       x-on:mouseup.stop x-on:mousedown="$event.target.tagName !== 'INPUT' && $event.preventDefault()">
+    <button type="button" class="pick" x-on:click="playPassage(picker.from, picker.to)"><svg class="i"><use href="#i-play"/></svg><span class="t">Play selection</span></button>
+    <input type="text" placeholder="Find or create a code" aria-label="Find or create a code" x-model="picker.query"
+           x-on:input="$nextTick(() => placePicker())" x-on:keydown.enter.prevent="pickerEnter()">
+    <div class="list">
+      <template x-for="item in pickerItems" x-bind:key="item.code.id">
+        <button type="button" class="pick" x-bind:aria-pressed="!!applied(item.code.id)" x-on:click="toggleApply(item.code.id)">
+          <kbd x-text="item.key"></kbd><span class="cdot" x-bind:style="'background:' + item.code.color"></span>
+          <span class="t" x-text="item.code.path.join(' › ')"></span><svg class="i" x-show="applied(item.code.id)"><use href="#i-check"/></svg>
+        </button>
+      </template>
+      <button type="button" class="pick" x-show="newCodeName" x-on:click="createCode()"><svg class="i"><use href="#i-plus"/></svg><span class="t" x-text="'Create “' + newCodeName + '”'"></span></button>
+    </div>
+    <div class="foot"><span></span><button type="button" class="btn sm primary" x-on:click="closePicker()">Done</button></div>
+  </div>
+</template>
+
+<template x-if="card && cardCodings.length">
+  <div class="card codecard" role="dialog" aria-label="Codes on this passage" x-bind:style="'left:' + card.x + 'px; top:' + card.y + 'px'"
+       x-on:mouseup.stop x-on:focusin="card.pinned = true">
+    <template x-for="c in cardCodings" x-bind:key="c.id">
+      <div class="item">
+        <div class="name"><span class="cdot" x-bind:style="'background:' + tint(c.code_id)"></span><span x-text="label(c.code_id)"></span></div>
+        <div class="muted small" x-text="'Coded by ' + c.by"></div>
+        <textarea rows="2" maxlength="4000" placeholder="Memo" aria-label="Memo" x-bind:value="c.memo" x-on:change="saveMemo(c, $event.target.value)"></textarea>
+        <button type="button" class="btn sm ghost danger" x-on:click="removeCoding(c)">Remove code</button>
+      </div>
+    </template>
+  </div>
+</template>
