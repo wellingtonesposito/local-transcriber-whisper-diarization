@@ -113,6 +113,14 @@ def load_docs(db: DB, pid: str) -> list[Doc]:
     return [d for d in found if d is not None]
 
 
+def review_state(m: dict, rev: Revision | None) -> str:
+    """"reviewed" once marked so; "in_review" once anything has been corrected, flagged or named."""
+    if m["reviewed"]:
+        return "reviewed"
+    started = rev and (rev.change_count() or any(rev.speakers.values()))
+    return "in_review" if started or m["bookmark"] is not None else "to_review"
+
+
 def can_undo(m: dict) -> bool:
     return (folder(m) / UNDO).exists()
 

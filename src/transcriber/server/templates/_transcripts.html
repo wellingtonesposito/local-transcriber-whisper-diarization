@@ -4,7 +4,6 @@
 {% set state_class = {'to_review': 'queued', 'in_review': 'info', 'reviewed': 'done'} %}
 
 {% if items %}
-<div class="card files" x-data>
   <div class="top">
     <div class="seg-ctl filters" role="group" aria-label="Filter transcripts">
       <button x-bind:class="{ on: filter === 'all' }" x-on:click="filter = 'all'">All <span class="num">{{ tstats.total }}</span></button>
@@ -15,11 +14,11 @@
       <button x-bind:class="{ on: filter === 'coded' }" x-on:click="filter = 'coded'">Coded <span class="num">{{ tstats.coded }}</span></button>
     </div>
     <span class="grow"></span>
-    <button class="btn sm" x-on:click="$store.dlg.show({{ {'projectId': project.id, 'mediaIds': done_ids, 'count': done_ids | length, 'name': project.name} | tojson | forceescape }})"><svg class="i"><use href="#i-down"/></svg>Export all</button>
+    <button class="btn sm" x-show="!searching" x-on:click="$store.dlg.show({{ {'projectId': project.id, 'mediaIds': done_ids, 'count': done_ids | length, 'name': project.name} | tojson | forceescape }})"><svg class="i"><use href="#i-down"/></svg>Export all</button>
   </div>
   {% for m in items %}
   {% set survey = m.kind == 'survey' %}
-  <div class="frow" data-media="{{ m.id }}" data-status="{{ m.status }}" x-show="{% if survey %}filter !== 'todo' && filter !== 'reviewed' && {% endif %}show({{ 'true' if m.state == 'reviewed' else 'false' }}, {{ 'true' if m.coded else 'false' }})">
+  <div class="frow" data-media="{{ m.id }}" data-status="{{ m.status }}" x-show="!searching && {% if survey %}filter !== 'todo' && filter !== 'reviewed' && {% endif %}show({{ 'true' if m.state == 'reviewed' else 'false' }}, {{ 'true' if m.coded else 'false' }})">
     <div class="fic"><svg class="i"><use href="#i-doc"/></svg></div>
     <div style="min-width:0">
       <div class="fname" title="{{ m.filename }}"><a href="/media/{{ m.id }}">{{ m.filename }}</a></div>
@@ -50,9 +49,8 @@
     </div>
   </div>
   {% endfor %}
-</div>
 {% else %}
-<div class="card empty" style="padding: 40px 20px">
+<div class="nothing empty" style="padding: 40px 20px">
   <h2 style="margin-bottom:6px">No transcripts yet</h2>
   <p style="margin:0 0 16px">Transcribed recordings and imported files appear here.</p>
   <a class="btn primary" href="/projects/{{ project.id }}">Go to recordings</a>

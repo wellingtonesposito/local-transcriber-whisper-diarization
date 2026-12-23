@@ -168,9 +168,10 @@ CSV, Word and JSON exports but not in `.qdpx`.
 
 ### Search
 
-**Search** (in the sidebar) finds a word or phrase in every transcript and survey of the project. Matches stay within one
-speaker's turn. Click one to open it there, or tick several and code them together, on the matched words or the whole
-sentence. In each transcript, one **Undo** takes back what that added.
+The box at the top of the **Transcripts** screen finds a word or phrase in every transcript and survey of the project,
+and lists the matches under each one. The filters beside it (such as **To code**) narrow the search too. Matches stay
+within one speaker's turn; click one to open it there. **Code matches** lets you tick several and code them together, on
+the matched words or the whole sentence. In each transcript, one **Undo** takes back what that added.
 
 ### Excerpts and comparisons
 

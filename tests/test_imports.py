@@ -148,7 +148,7 @@ def test_importing_and_coding_a_survey(client):
 
     page = client.get(f"/media/{mid}").text
     assert "Find or create a code" in page and _TagBalance(page).errors == []
-    listing = client.get(f"/projects/{pid}/transcripts").text
+    listing = client.get(f"/projects/{pid}/transcripts/list").text  # the list itself, without the search results
     assert "Survey question · 3 answers" in listing and 'title="Open in Revise"' not in listing
     assert 'To review <span class="num">0</span>' in listing and 'To code <span class="num">2</span>' in listing
     stored = "".join(p.read_text(errors="ignore") for p in config.data_dir().rglob("*.json"))

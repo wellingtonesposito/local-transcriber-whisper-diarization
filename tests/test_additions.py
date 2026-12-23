@@ -69,18 +69,21 @@ def test_changing_a_passages_code_keeps_the_memo_and_can_be_undone(client, video
 def test_searching_and_coding_every_match(client, video):
     pid, mid = transcribed(client, video)
     url = f"/api/projects/{pid}/search"
+    hits = lambda **params: [h for g in client.get(url, params=params).json()["groups"] for h in g["hits"]]  # noqa: E731
     assert client.get(url).json()["total"] == 0
     found = client.get(url, params={"q": "hello there"}).json()
     assert found["total"] == 1 and found["found_in"] == 1
-    (hit,) = found["hits"]
+    (group,) = found["groups"]
+    assert (group["id"], group["name"], group["count"], group["state"], group["coded"]) == (mid, "interview one.mp4", 1, "to_review", False)
+    (hit,) = group["hits"]
     assert hit["media_id"] == mid and hit["codes"] == []
-    other = client.get(url, params={"q": "hi"}).json()["hits"][0]
+    other = hits(q="hi")[0]
 
     code = client.post(f"/api/projects/{pid}/codes", json={"name": "Greeting"}).json()["result"]
     body = {"code_id": code, "hits": [{"media_id": h["media_id"], "first": h["first"], "last": h["last"]} for h in (hit, other, hit)]}
     assert client.post(f"{url}/code", json=body).json() == {"added": 2, "skipped": 1}
     assert client.post(f"{url}/code", json=body).json() == {"added": 0, "skipped": 3}
-    assert client.get(url, params={"q": "hello there"}).json()["hits"][0]["codes"] == [code]
+    assert hits(q="hello there")[0]["codes"] == [code]
     assert sorted(c["quote"] for c in client.get(f"/api/media/{mid}/coding").json()["codings"]) == ["Hello there.", "Hi."]
     assert "coded 2 search results in interview one.mp4 as Greeting" in [
         e["text"] for e in client.get(f"/api/projects/{pid}/history").json()["events"]]
@@ -89,8 +92,25 @@ def test_searching_and_coding_every_match(client, video):
 
     assert client.post(f"{url}/code", json={"code_id": "nope", "hits": body["hits"]}).status_code == 400
     assert client.post(f"{url}/code", json={"code_id": code, "hits": []}).status_code == 400
-    page = client.get(f"/projects/{pid}/search")
-    assert page.status_code == 200 and _TagBalance(page.text).errors == []
+
+
+def test_search_is_on_the_transcripts_screen_and_follows_its_filter(client, video):
+    pid, mid = transcribed(client, video)
+    url = f"/api/projects/{pid}/search"
+    found = lambda name: client.get(url, params={"q": "hello", "filter": name}).json()["total"]  # noqa: E731
+    assert [found(f) for f in ("all", "todo", "reviewed", "tocode", "coded")] == [1, 1, 0, 1, 0]
+    client.put(f"/api/media/{mid}/reviewed", json={"reviewed": True})
+    client.put(f"/api/media/{mid}/coded", json={"coded": True})
+    assert [found(f) for f in ("todo", "reviewed", "tocode", "coded")] == [0, 1, 0, 1]
+    assert client.get(url, params={"q": "hello", "filter": "nope"}).status_code == 400
+
+    page = client.get(f"/projects/{pid}/transcripts").text
+    assert "Search words in all transcripts" in page and "Code matches" in page and _TagBalance(page).errors == []
+    assert f"/projects/{pid}/search" not in page  # no separate page in the menu
+    r = client.get(f"/projects/{pid}/search?q=hello", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/projects/{pid}/transcripts?q=hello"
+    listing = client.get(f"/projects/{pid}/transcripts/list").text
+    assert _TagBalance(listing).errors == [] and 'x-show="!searching' in listing
 
 
 # ------------------------------------------------------------------ without GitHub

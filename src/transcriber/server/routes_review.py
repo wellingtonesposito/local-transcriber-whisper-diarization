@@ -182,9 +182,8 @@ def register(web: Web) -> None:
             rev = documents.load_revision(m)
             changes = rev.change_count() if rev else 0
             names = [name or spk for spk, name in rev.speakers.items()] if rev else []
-            started = changes or m["bookmark"] is not None or (rev and any(rev.speakers.values()))
-            state = "reviewed" if m["reviewed"] else ("in_review" if started else "to_review")
-            items.append({**m, "info": info, "edits": changes, "state": state, "speaker_names": names})
+            items.append({**m, "info": info, "edits": changes, "state": documents.review_state(m, rev),
+                          "speaker_names": names})
         return items
 
     def transcripts_ctx(p: dict) -> dict:

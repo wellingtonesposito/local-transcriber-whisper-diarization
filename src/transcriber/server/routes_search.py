@@ -1,9 +1,11 @@
-"""Searching every transcript in a project, and coding what is found."""
+"""Searching every transcript in a project (from the Transcripts screen), and coding what is found."""
 from __future__ import annotations
+
+from urllib.parse import urlencode
 
 from fastapi import HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse
+from fastapi.responses import RedirectResponse
 
 from .. import config
 from ..core import search
@@ -15,6 +17,10 @@ from .web import Web
 
 SHOWN = 300  # matches listed at once
 MOST = 2000  # matches coded at once
+# which transcripts each filter of the Transcripts screen keeps (survey answers are coded, not reviewed)
+FILTERS = {"all": lambda m: True, "todo": lambda m: m["kind"] != "survey" and not m["reviewed"],
+           "reviewed": lambda m: m["kind"] != "survey" and bool(m["reviewed"]),
+           "tocode": lambda m: not m["coded"], "coded": lambda m: bool(m["coded"])}
 
 
 def register(web: Web) -> None:
@@ -23,23 +29,27 @@ def register(web: Web) -> None:
     def transcripts(pid: str) -> list[dict]:
         return sorted((m for m in web.db.list_media(pid) if m["status"] == "done"), key=lambda m: m["filename"].lower())
 
-    @app.get("/projects/{pid}/search", response_class=HTMLResponse)
-    def search_page(request: Request, pid: str):
-        return web.page(request, "search.html", project=web.get_project_or_404(pid), nav_sub="search")
+    @app.get("/projects/{pid}/search")
+    def old_search_page(request: Request, pid: str):
+        """Search lives on the Transcripts screen now; keep earlier addresses working."""
+        web.get_project_or_404(pid)
+        query = urlencode(dict(request.query_params))
+        return RedirectResponse(f"/projects/{pid}/transcripts" + (f"?{query}" if query else ""), status_code=303)
 
     @app.get("/api/projects/{pid}/search")
-    def run_search(pid: str, q: str = "", case: bool = False, whole: bool = True, media: str = ""):
+    def run_search(pid: str, q: str = "", case: bool = False, whole: bool = True, filter: str = "all"):
+        """Matches grouped by transcript. `filter` is the one chosen on the Transcripts screen."""
         web.get_project_or_404(pid)
+        if filter not in FILTERS:
+            raise HTTPException(400, "That request is not valid.")
         book = web.db.load_codebook(pid)
         codes = [{"id": c.id, "name": c.name, "depth": depth, "path": list(book.path(c)), "color": book.shown_color(c)}
                  for c, depth in book.tree()]
-        files = transcripts(pid)
-        out = {"codes": codes, "transcripts": [{"id": m["id"], "name": m["filename"]} for m in files],
-               "total": 0, "found_in": 0, "hits": []}
+        out = {"codes": codes, "total": 0, "found_in": 0, "shown": 0, "groups": []}
         if not q.strip():
             return out
-        for m in files:
-            if media and m["id"] != media:
+        for m in transcripts(pid):
+            if not FILTERS[filter](m):
                 continue
             rev = documents.load_revision(m)
             if rev is None:
@@ -53,10 +63,15 @@ def register(web: Web) -> None:
             out["total"] += len(hits)
             out["found_in"] += 1
             code_of = {r["id"]: r["code_id"] for r in web.db.list_codings(m["id"])}
-            for hit in hits[:max(0, SHOWN - len(out["hits"]))]:
-                out["hits"].append({**hit, "media_id": m["id"], "media": m["filename"],
-                                    "start": hit["start"] if m["meta"].get("timed", True) else None,
-                                    "codes": list(dict.fromkeys(code_of[c] for c in hit["codings"] if c in code_of))})
+            timed = m["meta"].get("timed", True)
+            listed = [{**hit, "media_id": m["id"], "start": hit["start"] if timed else None,
+                       "codes": list(dict.fromkeys(code_of[c] for c in hit["codings"] if c in code_of))}
+                      for hit in hits[:max(0, SHOWN - out["shown"])]]
+            out["shown"] += len(listed)
+            if listed:
+                survey = m["kind"] == "survey"
+                out["groups"].append({"id": m["id"], "name": m["filename"], "count": len(hits), "coded": bool(m["coded"]),
+                                      "state": None if survey else documents.review_state(m, rev), "hits": listed})
         return out
 
     @app.post("/api/projects/{pid}/search/code")

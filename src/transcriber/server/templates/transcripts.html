@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Transcripts · {{ project.name }} · Transcriber{% endblock %}
-{% block scripts %}<script src="{{ asset('imports.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('imports.js') }}"></script><script src="{{ asset('transcripts.js') }}"></script>{% endblock %}
 {% block content %}
 {% set lent = project.share and not project.share.source %}
 <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <span>Transcripts</span></div>
@@ -10,9 +10,79 @@
   {% if not lent %}<button type="button" class="btn" x-data x-on:click="$dispatch('open-import')"><svg class="i"><use href="#i-up"/></svg>Import</button>{% endif %}
 </div>
 
-<div x-data="{ filter: 'all', show(reviewed, coded) { return { all: true, todo: !reviewed, reviewed: reviewed, tocode: !coded, coded: coded }[this.filter]; } }">
-  <div data-project="{{ project.id }}" hx-get="/projects/{{ project.id }}/transcripts/list" hx-trigger="refresh-files from:body" hx-swap="innerHTML">
-    {% include "_transcripts.html" %}
+<div x-data="transcripts('{{ project.id }}')" x-init="init()">
+  <div class="card files">
+    <form class="findline" role="search" x-on:submit.prevent="run(true)">
+      <div class="findbox">
+        <svg class="i"><use href="#i-search"/></svg>
+        <input type="text" x-ref="q" x-model="q" x-on:input="typed()" x-on:keydown.escape="clear()" maxlength="200" placeholder="Search words in all transcripts" aria-label="Search words in all transcripts">
+        <template x-if="q">
+          <span class="findopts">
+            <button type="button" class="findopt" x-bind:aria-pressed="whole" x-on:click="whole = !whole; run(true)">Whole words</button>
+            <button type="button" class="findopt" x-bind:aria-pressed="matchCase" x-on:click="matchCase = !matchCase; run(true)">Match case</button>
+            <button type="button" class="btn sm ghost icon" aria-label="Clear the search" title="Clear" x-on:click="clear()"><svg class="i"><use href="#i-x"/></svg></button>
+          </span>
+        </template>
+      </div>
+    </form>
+
+    <div class="filelist" data-project="{{ project.id }}" hx-get="/projects/{{ project.id }}/transcripts/list" hx-trigger="refresh-files from:body" hx-swap="innerHTML">
+      {% include "_transcripts.html" %}
+    </div>
+
+    <div class="results" x-show="searching" x-cloak>
+      <div class="resultbar">
+        <template x-if="!picking"><span class="muted" role="status" x-text="found"></span></template>
+        <template x-if="picking">
+          <label class="tick"><input type="checkbox" x-bind:checked="chosen.length > 0 && chosen.length === loaded.length"
+                 x-effect="$el.indeterminate = chosen.length > 0 && chosen.length < loaded.length" x-on:change="chooseAll($event.target.checked)">
+            <span role="status" x-text="chosen.length + ' of ' + loaded.length + ' selected'"></span></label>
+        </template>
+        <span style="flex:1"></span>
+        <button type="button" class="btn sm" x-show="!picking && loaded.length" x-on:click="picking = true"><svg class="i"><use href="#i-tag"/></svg>Code matches</button>
+        <button type="button" class="btn sm" x-show="picking" x-on:click="stopPicking()">Cancel</button>
+      </div>
+
+      <template x-for="g in (d ? d.groups : [])" x-bind:key="g.id">
+        <div class="hitgroup">
+          <div class="grouphead">
+            <input type="checkbox" x-show="picking" x-bind:checked="g.hits.every((h) => chosen.includes(key(h)))"
+                   x-effect="$el.indeterminate = g.hits.some((h) => chosen.includes(key(h))) && !g.hits.every((h) => chosen.includes(key(h)))"
+                   x-on:change="chooseGroup(g, $event.target.checked)" x-bind:aria-label="'Select all matches in ' + g.name">
+            <a class="groupname" x-bind:href="'/media/' + g.id" x-text="g.name"></a>
+            <span class="muted small" x-text="g.count + (g.count === 1 ? ' match' : ' matches')"></span>
+            <span style="flex:1"></span>
+            <div class="tags">
+              <template x-if="g.state"><a class="pill" x-bind:class="stateClass[g.state]" x-bind:href="'/media/' + g.id" title="Open in Revise" x-text="stateLabel[g.state]"></a></template>
+              <a class="pill" x-bind:class="g.coded ? 'done' : 'queued'" x-bind:href="'/media/' + g.id + '?mode=code'" title="Open in Code" x-text="g.coded ? 'Coded' : 'To code'"></a>
+            </div>
+          </div>
+          <template x-for="h in visible(g)" x-bind:key="h.media_id + h.first">
+            <div class="hitline">
+              <input type="checkbox" x-show="picking" x-bind:checked="chosen.includes(key(h))" x-on:change="choose(h, $event.target.checked)" x-bind:aria-label="'Select this match in ' + g.name">
+              <span class="hitwho muted small"><span class="num" x-show="h.start !== null" x-text="time(h.start)"></span> <span x-text="h.speaker"></span></span>
+              <div class="hitbody">
+                <a class="quote" x-bind:href="'/media/' + h.media_id + '?mode=code&w=' + h.first" title="Open in the transcript">
+                  <span x-show="h.before">… </span><template x-for="(s, i) in h.pieces" x-bind:key="i"><span><span x-bind:class="{ found: s.on }" x-text="s.t"></span> </span></template><span x-show="h.after">…</span></a>
+                <div class="chips" x-show="h.codes.length">
+                  <template x-for="id in h.codes" x-bind:key="id"><span class="codechip still"><span class="cdot" x-bind:style="'background:' + tint(id)"></span><span x-text="label(id)"></span></span></template>
+                </div>
+              </div>
+            </div>
+          </template>
+          <button type="button" class="showmore" x-show="g.hits.length > visible(g).length" x-on:click="open[g.id] = true" x-text="'Show ' + (g.hits.length - visible(g).length) + ' more'"></button>
+        </div>
+      </template>
+
+      <div class="pickbar" x-show="picking">
+        <b x-text="chosen.length ? 'Add code to ' + chosen.length + (chosen.length === 1 ? ' match' : ' matches') : 'Add code'"></b>
+        <span style="flex:1"></span>
+        <select x-model="code" aria-label="Code"><option value="">Choose code</option><template x-for="c in (d ? d.codes : [])" x-bind:key="c.id"><option x-bind:value="c.id" x-text="'  '.repeat(c.depth) + c.name"></option></template><option value="new">New code…</option></select>
+        <input type="text" x-show="code === 'new'" x-model="newName" maxlength="100" placeholder="Name of the new code" aria-label="Name of the new code">
+        <select x-model="unit" aria-label="What to code"><option value="words">Matched words</option><option value="sentence">Whole sentence</option></select>
+        <button type="button" class="btn primary" x-bind:disabled="!ready || busy" x-on:click="apply()" x-text="chosen.length ? 'Code ' + chosen.length : 'Code'"></button>
+      </div>
+    </div>
   </div>
 </div>
 
