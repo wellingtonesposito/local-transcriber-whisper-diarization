@@ -2,9 +2,11 @@
 
 A local web app for turning interview recordings into speaker-labelled transcripts, built on
 [Whisper](https://github.com/SYSTRAN/faster-whisper) (speech to text) and
-[pyannote](https://github.com/pyannote/pyannote-audio) (who spoke when). Everything runs on your computer: recordings and
-transcripts are never uploaded anywhere. Exports are designed for qualitative analysis software (NVivo, ATLAS.ti, MAXQDA,
-Dedoose) as well as plain text, Word, PDF and captions.
+[pyannote](https://github.com/pyannote/pyannote-audio) (who spoke when). Transcription and speaker identification run on
+your computer, and nothing about your study leaves it unless you [share a project](#sharing-a-project). Sharing sends
+transcripts and coding, plus audio only if you ask for it; video and original recordings are never sent. Exports are
+designed for qualitative analysis software (NVivo, ATLAS.ti, MAXQDA, Dedoose) as well as plain text, Word, PDF and
+captions.
 
 1. **Create a project** for a study.
 2. **Drag and drop** one or many audio/video files.
