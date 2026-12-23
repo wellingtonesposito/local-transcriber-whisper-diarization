@@ -18,7 +18,10 @@
     const recent = () => { try { return JSON.parse(store(RECENT) || "[]"); } catch (e) { return []; } };
 
     return {
-      mode: "revise", codes: [], codeSets: [], codings: [], unplaced: [], me: "",
+      // Transcripts open for revising; reloading a page you were coding brings you back to coding. This is set
+      // before the first render: switching just after it can leave hidden controls on screen.
+      mode: new URLSearchParams(location.search).get("mode") === "code" ? "code" : "revise",
+      codes: [], codeSets: [], codings: [], unplaced: [], me: "",
       view: store("transcriber.codeview") || "labels",
       filter: { set: "", coder: "", off: {}, only: false },
       pauseOnCode: store("transcriber.pauseoncode") !== "0",
@@ -48,25 +51,21 @@
           if (this.card && !e.target.closest(".codecard, .code-label")) this.closeCard();
         });
       },
-      get wantsCoding() {
-        const asked = new URLSearchParams(location.search).get("mode");
-        return (asked || store("transcriber.mode")) === "code";
-      },
       setMode(mode) {
         if (mode === this.mode) return;
         this.closePicker(false);
         this.closeCard();
         this.stopAt = null;
         this.mode = mode;
-        store("transcriber.mode", mode);
         history.replaceState(null, "", location.pathname + (mode === "code" ? "?mode=code" : ""));
-        if (mode === "code") {
-          this.editing = null; this.adding = null; this.selection = null;
-          if (this.find.open) this.closeFind();
-          Alpine.store("exp").version = "revised";  // codes go on the revised copy
-          this.loadCoding();
-        }
+        if (mode === "code") this.startCoding();
         this.scheduleDraw();
+      },
+      startCoding() {
+        this.editing = null; this.adding = null; this.selection = null;
+        if (this.find.open) this.closeFind();
+        Alpine.store("exp").version = "revised";  // codes go on the revised copy
+        this.loadCoding();
       },
       async loadCoding() {
         try { this.applyCoding(await api("GET", url + "/coding")); }
@@ -74,6 +73,8 @@
       },
       applyCoding(d) {
         this.codes = d.codes;
+        // the code count in the sidebar (codes can be created from the picker)
+        document.querySelectorAll('a[href="/projects/' + pid + '/codebook"] .count').forEach((el) => { el.textContent = d.codes.length; });
         this.codeSets = d.sets;
         this.codings = d.codings;
         this.unplaced = d.unplaced;

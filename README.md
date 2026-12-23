@@ -130,6 +130,21 @@ never replaced. **Export** writes `.qdc`, CSV or a printable DOCX. **Copy from p
 
 Set **Your name** on the Setup page; it is recorded on the codes you create.
 
+### Coding
+
+The **Revise | Code** switch at the top of a transcript turns on coding, on the Revised text. The audio plays with each
+word highlighted as before; video plays sound only unless you tick **Show picture**.
+
+- **Select words** to code them: pick a code, search for one, or type a new name (`Parent > Child` makes a subcode).
+  Number keys apply the first nine. **Play selection** plays just those words. The audio pauses while you code and
+  resumes when you press **Done** (untick *Pause while I code* to keep it playing).
+- Show codes as **Labels** between the lines, **Underlines**, or **Off**. Hover a coded passage (or click its label) for
+  its memo and to remove the code.
+- Filter by set, code, subcode or coder, or show only coded excerpts. Marks under the timeline replay coded moments.
+
+Codes stay on their words when you correct the text or change speakers. Removing coded words removes the code with them
+(**Undo** brings both back). Deleting a transcript keeps the quoted passages in a list in the coding view.
+
 ### Export formats
 
 | Format | Use it for |
