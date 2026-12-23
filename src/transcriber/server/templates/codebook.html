@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Codebook · {{ project.name }} · Transcriber{% endblock %}
-{% block scripts %}<script src="{{ asset('codebook.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('codetree.js') }}"></script><script src="{{ asset('codebook.js') }}"></script>{% endblock %}
 {% block wrapclass %} wide{% endblock %}
 {% block content %}
 <div x-data="codebook('{{ project.id }}')" x-init="load()" x-on:keydown.escape.window="closeDialogs()">
@@ -37,7 +37,7 @@
   <div class="cbook" x-show="codes.length" x-cloak>
     <nav class="card ctree" aria-label="Codes and sets">
       <template x-for="c in codes" x-bind:key="c.id">
-        <div role="button" tabindex="0" class="crow code" draggable="true" x-bind:id="'code-' + c.id"
+        <div role="button" tabindex="0" class="crow tree-row" draggable="true" x-bind:id="'code-' + c.id"
              x-bind:class="rowClass(c)" x-bind:aria-current="selected === c.id" aria-describedby="drag-help"
              x-bind:style="'padding-left:' + (8 + c.depth * 18) + 'px; --indent:' + (8 + c.depth * 18) + 'px'"
              x-on:click="select(c.id)" x-on:keydown.enter.prevent="select(c.id)" x-on:keydown.space.prevent="select(c.id)"
@@ -105,18 +105,7 @@
     </section>
   </div>
 
-  <div class="scrim" x-show="choice" x-cloak x-on:click.self="choice = null" role="dialog" aria-modal="true" aria-labelledby="drop-title">
-    <div class="modal small">
-      <h2 id="drop-title" x-text="choice && '“' + choice.source.name + '” onto “' + choice.target.name + '”'"></h2>
-      <p class="muted small">Merging moves its subcodes and notes into the other code and removes it. That cannot be undone.</p>
-      <div class="choices">
-        <button type="button" class="btn primary" id="drop-nest" x-show="choice && choice.source.parent_id !== choice.target.id" x-on:click="nest()"
-                x-text="choice && 'Make it a subcode of “' + choice.target.name + '”'"></button>
-        <button type="button" class="btn" x-on:click="mergeDropped()" x-text="choice && 'Merge into “' + choice.target.name + '”'"></button>
-        <button type="button" class="btn ghost" x-on:click="choice = null">Cancel</button>
-      </div>
-    </div>
-  </div>
+  {% include "_code_drop_dialog.html" %}
 
   <div class="scrim" x-show="adding" x-cloak x-on:click.self="adding = null" role="dialog" aria-modal="true" aria-labelledby="new-code-title">
     <form class="modal small" x-on:submit.prevent="create()">

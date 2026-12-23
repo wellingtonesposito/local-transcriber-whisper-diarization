@@ -18,6 +18,7 @@
     const recent = () => { try { return JSON.parse(store(RECENT) || "[]"); } catch (e) { return []; } };
 
     return {
+      ...window.Transcriber.codeTree(),
       // Transcripts open for revising; reloading a page you were coding brings you back to coding. This is set
       // before the first render: switching just after it can leave hidden controls on screen.
       mode: new URLSearchParams(location.search).get("mode") === "code" ? "code" : "revise",
@@ -47,7 +48,8 @@
         if (document.fonts) document.fonts.ready.then(redraw);
         document.addEventListener("keydown", (e) => this.codingKey(e));
         document.addEventListener("mousedown", (e) => {
-          if (this.picker && !e.target.closest(".picker, .flow, .codes")) this.closePicker(!e.target.closest(".player"));
+          // the choice dialog for a dragged code must not count as clicking away
+          if (this.picker && !e.target.closest(".picker, .flow, .codes, .scrim")) this.closePicker(!e.target.closest(".player"));
           if (this.card && !e.target.closest(".codecard, .code-label")) this.closeCard();
         });
       },
@@ -73,6 +75,8 @@
       },
       applyCoding(d) {
         this.codes = d.codes;
+        // number keys stay in step if a code was merged away while the picker is open
+        if (this.picker) this.picker.shortcuts = this.picker.shortcuts.filter((id) => d.codes.some((c) => c.id === id));
         // the code count in the sidebar (codes can be created from the picker)
         document.querySelectorAll('a[href="/projects/' + pid + '/codebook"] .count').forEach((el) => { el.textContent = d.codes.length; });
         this.codeSets = d.sets;
@@ -355,6 +359,17 @@
           if (this.picker && !this.applied(id)) await this.toggleApply(id);
         } catch (e) { toast(e.message); }
       },
+      // Rearranging in the palette changes the codebook; coded passages follow their codes.
+      async changeCodes(method, path, body) {
+        try {
+          await api(method, "/api/projects/" + pid + path, body);
+          await this.loadCoding();
+          return true;
+        } catch (e) { toast(e.message); return false; }
+      },
+      moveCode(id, body) { return this.changeCodes("PATCH", "/codes/" + id, body); },
+      mergeCode(id, into) { return this.changeCodes("POST", "/codes/" + id + "/merge", { into }); },
+      focusCode(id) { const el = document.getElementById("pal-" + id); if (el) el.focus(); },
       paletteClick(code) {
         if (this.picker) this.toggleApply(code.id);
         else this.toggleCode(code, !this.codeChecked(code));
@@ -378,7 +393,7 @@
 
       codingKey(e) {
         if (this.mode !== "code") return;
-        if (e.key === "Escape") { if (this.picker) this.closePicker(); this.closeCard(); return; }
+        if (e.key === "Escape") { if (this.choice) this.choice = null; else { if (this.picker) this.closePicker(); this.closeCard(); } return; }
         if (inField(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
         if (this.picker && e.key >= "1" && e.key <= "9") {
           const id = this.picker.shortcuts[Number(e.key) - 1];

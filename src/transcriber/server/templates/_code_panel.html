@@ -15,12 +15,19 @@
       </select>
     </template>
     <template x-for="c in codes" x-bind:key="c.id">
-      <div class="pal" x-bind:style="'padding-left:' + (c.depth * 16) + 'px'">
+      <div class="pal tree-row" draggable="true" x-bind:class="dragClass(c)" x-bind:style="'padding-left:' + (c.depth * 16) + 'px; --indent:' + (c.depth * 16) + 'px'"
+           x-on:dragstart="dragStart(c, $event)" x-on:dragover="dragOver(c, $event)" x-on:dragleave="dragLeave(c, $event)"
+           x-on:drop.prevent="drop(c)" x-on:dragend="dragEnd()">
         <input type="checkbox" x-bind:checked="codeChecked(c)" x-on:change="toggleCode(c, $event.target.checked)" x-bind:aria-label="'Show ' + c.name" title="Show or hide">
-        <button type="button" x-bind:aria-pressed="!!applied(c.id)" x-on:click="paletteClick(c)" x-bind:title="picker ? 'Code the selected words' : c.path.join(' › ')">
+        {# a div, not a button: some browsers won't start a drag from a button #}
+        <div role="button" tabindex="0" class="name" x-bind:id="'pal-' + c.id" x-bind:aria-pressed="!!applied(c.id)" x-on:click="paletteClick(c)"
+             x-on:keydown.enter.prevent="paletteClick(c)" x-on:keydown.space.prevent.stop="paletteClick(c)"
+             x-on:keydown.alt.up.prevent="shift(c, -1)" x-on:keydown.alt.down.prevent="shift(c, 1)"
+             x-on:keydown.alt.right.prevent="indent(c)" x-on:keydown.alt.left.prevent="outdent(c)"
+             x-bind:title="picker ? 'Code the selected words' : c.path.join(' › ')">
           <span class="cdot" x-bind:style="'background:' + c.color"></span><span class="t" x-text="c.name"></span>
           <svg class="i" x-show="applied(c.id)"><use href="#i-check"/></svg>
-        </button>
+        </div>
         <span class="n" x-text="count(c.id) || ''"></span>
       </div>
     </template>

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_row_actions.html" import more_menu %}
 {% block title %}{{ media.filename }} · Transcriber{% endblock %}
-{% block scripts %}<script src="{{ asset('coding.js') }}"></script><script src="{{ asset('review.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('codetree.js') }}"></script><script src="{{ asset('coding.js') }}"></script><script src="{{ asset('review.js') }}"></script>{% endblock %}
 {% block mainclass %} has-player{% endblock %}
 {% block wrapclass %} wide{% endblock %}
 {% block content %}
@@ -161,6 +161,7 @@
 
       <div class="empty" x-show="mode === 'code' && filter.only && !Object.keys(codedTurns).length" x-cloak>No excerpts have the codes you chose.</div>
       {% include "_code_overlays.html" %}
+      {% include "_code_drop_dialog.html" %}
     </section>
 
     {% include "_code_panel.html" %}

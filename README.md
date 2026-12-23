@@ -135,8 +135,8 @@ Set **Your name** on the Setup page; it is recorded on the codes you create.
 ### Coding
 
 The **Revise | Code** switch at the top of a transcript turns on coding, on the Revised text. Code mode has its own
-framed layout, with the codes as a palette on the left: tick to show or hide them, click a name to code the selected
-words. The audio plays with each word highlighted as before; video plays sound only unless you tick **Show picture**.
+layout, with the codes as a palette on the left: tick to show or hide them, click a name to code the selected words,
+and drag them to reorder, nest or merge, as in the codebook. The audio plays with each word highlighted as before; video plays sound only unless you tick **Show picture**.
 
 - **Select words** to code them: pick a code, search for one, or type a new name (`Parent > Child` makes a subcode).
   Number keys apply the first nine. **Play selection** plays just those words. The audio pauses while you code and

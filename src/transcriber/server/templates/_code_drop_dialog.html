@@ -1,0 +1,13 @@
+{# What to do with a code dropped onto another. #}
+  <div class="scrim" x-show="choice" x-cloak x-on:click.self="choice = null" role="dialog" aria-modal="true" aria-labelledby="drop-title">
+    <div class="modal small">
+      <h2 id="drop-title" x-text="choice && '“' + choice.source.name + '” onto “' + choice.target.name + '”'"></h2>
+      <p class="muted small">Merging moves its subcodes and notes into the other code and removes it. That cannot be undone.</p>
+      <div class="choices">
+        <button type="button" class="btn primary" id="drop-nest" x-show="choice && choice.source.parent_id !== choice.target.id" x-on:click="nest()"
+                x-text="choice && 'Make it a subcode of “' + choice.target.name + '”'"></button>
+        <button type="button" class="btn" x-on:click="mergeDropped()" x-text="choice && 'Merge into “' + choice.target.name + '”'"></button>
+        <button type="button" class="btn ghost" x-on:click="choice = null">Cancel</button>
+      </div>
+    </div>
+  </div>
