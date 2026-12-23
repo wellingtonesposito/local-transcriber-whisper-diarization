@@ -76,27 +76,29 @@ speakers) or **Reviewed** (you marked it done). Filter by state, open a transcri
 or all of them. The **⋯** menu renames it, marks it reviewed or deletes the transcript. Recordings stay on the
 **Recordings** screen, which is only about uploading and transcribing.
 
-**Review page.** The speakers (rename them here; names apply everywhere, including exports) and their share of the talking
-time are in a strip at the top. Each speaker's consecutive lines are shown as one block. While the recording plays, the
-word being spoken is highlighted and the view follows along (scroll yourself and it steps back for a few seconds). Click any
-word to play from it, or click a timestamp to jump to the start of a block. **−5s** and **+5s** beside Play skip back and
-forward. Playback speeds run from 0.5× to 2×, there is a volume control (it remembers your level), and the bar at the
-bottom shows who spoke when; click it to jump.
+**Review page.** The header holds the title, whether you have reviewed it (click to change), the **Revise | Code** switch,
+**Export** and a **⋯** menu (show the original, view as text, rename, pin). The header and toolbar stay in view while you
+scroll. Speaker names sit above the transcript: click one to rename it, hover to see that speaker's share of the talking
+time. Each speaker's consecutive lines are shown as one block. While the recording plays, the word being spoken is
+highlighted and the view follows along (scroll yourself and it steps back for a few seconds). Click any word to play from
+it, or click a timestamp to jump to the start of a block. **−5s** and **+5s** beside Play skip back and forward. Playback
+speeds run from 0.5× to 2×, there is a volume control (it remembers your level), and the bar at the bottom shows who
+spoke when; click it to jump.
 
 | To | Do this |
 |---|---|
 | Correct words | Double-click a word (or press **Edit**). **Done** takes you back to the word you double-clicked. |
 | Give words to another speaker | Select them and choose a speaker (or **New speaker**) in the bar that appears. In edit mode each sentence also has a speaker list. |
-| Add something the transcriber missed | **Add below** on a block, or **Add excerpt at …** for the moment you are listening to. |
+| Add something the transcriber missed | **Add below** on a block, or **+** above the transcript for the moment you are listening to. |
 | Mark where you stopped | The flag on a block. Next time, the transcript opens there. |
-| Fix a word everywhere | **Find & replace**: match case and whole word, step through matches, replace one or all. |
+| Fix a word everywhere | **Find and replace** (the magnifier above the transcript): match case and whole word, step through matches, replace one or all. |
 | Take back a change | **Undo** (one step; press it again to bring the change back). |
 
-**Original and Revised.** The switch at the top shows **Original** (exactly what the transcriber produced, read-only) or
-**Revised** (your working copy, the default). **Mark as reviewed** (top right) is a label for the Transcripts screen; the
-Revised version always holds your latest changes.
+**Original and Revised.** You work on the **Revised** copy. **⋯ → Show original** shows exactly what the transcriber
+produced, read-only. The Revised version always holds your latest changes; "Reviewed" is only a label for the
+Transcripts screen.
 
-**Text view.** **View text** shows a transcript as plain text inside the app, in either version. Every export also keeps a
+**Text view.** **⋯ → View as text** shows a transcript as plain text inside the app, in either version. Every export also keeps a
 copy of the text as it was exported, listed there under *Saved at export*.
 
 **Looking after your work.** In the sidebar, **Pinned** holds the projects and transcripts you pin, **In progress** the
@@ -132,8 +134,9 @@ Set **Your name** on the Setup page; it is recorded on the codes you create.
 
 ### Coding
 
-The **Revise | Code** switch at the top of a transcript turns on coding, on the Revised text. The audio plays with each
-word highlighted as before; video plays sound only unless you tick **Show picture**.
+The **Revise | Code** switch at the top of a transcript turns on coding, on the Revised text. Code mode has its own
+framed layout, with the codes as a palette on the left: tick to show or hide them, click a name to code the selected
+words. The audio plays with each word highlighted as before; video plays sound only unless you tick **Show picture**.
 
 - **Select words** to code them: pick a code, search for one, or type a new name (`Parent > Child` makes a subcode).
   Number keys apply the first nine. **Play selection** plays just those words. The audio pauses while you code and

@@ -30,7 +30,7 @@
         volume: Number.isFinite(parseFloat(store("transcriber.volume"))) ? parseFloat(store("transcriber.volume")) : 1,
         muted: store("transcriber.muted") === "1",
         theater: store("transcriber.theater") === "1",
-        bookmark: null, adding: null, selection: null,
+        bookmark: null, adding: null, selection: null, renaming: null,
         find: { open: false, query: "", replace: "", matchCase: false, wholeWord: true, matches: [], at: -1 },
 
         // Looked up directly: $refs depends on which element's handler is running.
@@ -54,6 +54,15 @@
           const stamp = () => { lastUserScroll = Date.now(); };
           window.addEventListener("wheel", stamp, { passive: true });
           window.addEventListener("touchmove", stamp, { passive: true });
+          // The header stays at the top; the toolbar and side panels stick just below it.
+          new ResizeObserver(([entry]) => {
+            const bar = entry.target, stuck = getComputedStyle(bar).position === "sticky";
+            document.documentElement.style.setProperty("--topbar", (stuck ? bar.offsetHeight : 0) + "px");
+          }).observe(document.querySelector(".topbar"));
+          window.addEventListener("scroll", () => {
+            const bar = document.querySelector(".topbar");
+            bar.classList.toggle("stuck", window.scrollY > 0 && bar.getBoundingClientRect().top <= 1);
+          }, { passive: true });
           this.initCoding();
         },
 
@@ -65,7 +74,7 @@
           if (first && this.mode === "code") this.startCoding();
           // Reopening a transcript with a "stopped here" flag takes you back to it.
           // (after a moment, so the speaker strip and resume bar have taken their space first)
-          if (first && this.bookmarkRow) setTimeout(() => this.resume(), 250);
+          if (first && this.bookmarkRow && this.mode === "revise") setTimeout(() => this.resume(), 250);
         },
         // Merge a server document into the page. Unchanged excerpts keep their objects, so the page
         // only redraws what changed (and a sentence being typed in is left alone).
@@ -147,6 +156,15 @@
           this.blocks = b;
         },
 
+        // For a field that x-show is about to reveal: wait until it is on screen, then put the cursor in it.
+        focusSoon(el) {
+          const tryNow = (left) => {
+            if (el.offsetParent) { el.focus(); el.select(); }
+            else if (left) setTimeout(() => tryNow(left - 1), 30);
+          };
+          setTimeout(() => tryNow(30), 0);
+        },
+
         // ---- words ----
         segHtml(seg) {
           // The trailing space keeps sentences apart when text is selected and copied.
@@ -199,7 +217,9 @@
           // In theater mode the video is pinned to the top of the window, so measure from there even if it has
           // not been scrolled into its pinned position yet.
           const media = this.theater ? document.querySelector(".media") : null;
-          const top = Math.max(90, media ? media.getBoundingClientRect().height + 16 : 0);
+          const tools = [...document.querySelectorAll(".txbar")].find((e) => e.offsetParent);
+          const top = Math.max(tools ? tools.getBoundingClientRect().bottom + 12 : 90,
+                               media ? media.getBoundingClientRect().bottom + 16 : 0);
           const bar = document.querySelector(".player");  // its height depends on the window width
           const bottom = (bar ? bar.getBoundingClientRect().top : window.innerHeight) - 30;
           const r = el.getBoundingClientRect();

@@ -1,8 +1,7 @@
-{# Which codes are drawn on the transcript. #}
+{# The codes, as a palette beside the text: click a name to code the selected words, tick to show or hide. #}
 <template x-if="mode === 'code'">
-  <aside class="card codes" aria-label="Filter codes">
-    <h2><span>Codes shown</span><a href="/projects/{{ project.id }}/codebook">Codebook</a></h2>
-    <p class="muted small" x-show="!codes.length">No codes yet. Select some words to make your first one.</p>
+  <aside class="card codes" aria-label="Codes">
+    <h2><span>Codes</span><a href="/projects/{{ project.id }}/codebook">Codebook</a></h2>
     <template x-if="codeSets.length">
       <select aria-label="Code set" x-model="filter.set">
         <option value="">All codes</option>
@@ -16,12 +15,18 @@
       </select>
     </template>
     <template x-for="c in codes" x-bind:key="c.id">
-      <label x-bind:style="'padding-left:' + (c.depth * 18) + 'px'">
-        <input type="checkbox" x-bind:checked="codeChecked(c)" x-on:change="toggleCode(c, $event.target.checked)">
-        <span class="cdot" x-bind:style="'background:' + c.color"></span><span class="t" x-text="c.name" x-bind:title="c.path.join(' › ')"></span>
+      <div class="pal" x-bind:style="'padding-left:' + (c.depth * 16) + 'px'">
+        <input type="checkbox" x-bind:checked="codeChecked(c)" x-on:change="toggleCode(c, $event.target.checked)" x-bind:aria-label="'Show ' + c.name" title="Show or hide">
+        <button type="button" x-bind:aria-pressed="!!applied(c.id)" x-on:click="paletteClick(c)" x-bind:title="picker ? 'Code the selected words' : c.path.join(' › ')">
+          <span class="cdot" x-bind:style="'background:' + c.color"></span><span class="t" x-text="c.name"></span>
+          <svg class="i" x-show="applied(c.id)"><use href="#i-check"/></svg>
+        </button>
         <span class="n" x-text="count(c.id) || ''"></span>
-      </label>
+      </div>
     </template>
+    <button type="button" class="btn sm ghost" x-show="!newCode.open" x-on:click="newCode.open = true; focusSoon($el.nextElementSibling)"><svg class="i"><use href="#i-plus"/></svg>New code</button>
+    <input type="text" x-show="newCode.open" x-model="newCode.name" maxlength="200" placeholder="Name, then Enter" aria-label="New code name"
+           x-on:keydown.enter.prevent="createFromPanel()" x-on:keydown.escape.stop="newCode = { open: false, name: '' }" x-on:blur="if (!newCode.name.trim()) newCode.open = false">
     <div class="sep"></div>
     <label><input type="checkbox" x-model="filter.only"> Only coded excerpts</label>
 

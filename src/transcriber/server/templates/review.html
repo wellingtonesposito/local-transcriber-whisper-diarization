@@ -1,43 +1,36 @@
 {% extends "base.html" %}
-{% from "_row_actions.html" import pin_button %}
+{% from "_row_actions.html" import more_menu %}
 {% block title %}{{ media.filename }} · Transcriber{% endblock %}
 {% block scripts %}<script src="{{ asset('coding.js') }}"></script><script src="{{ asset('review.js') }}"></script>{% endblock %}
 {% block mainclass %} has-player{% endblock %}
 {% block wrapclass %} wide{% endblock %}
 {% block content %}
 <div x-data="review('{{ media.id }}', {{ 'true' if media.reviewed else 'false' }}, '{{ project.id }}')" x-init="load()">
-  <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <a href="/projects/{{ project.id }}/transcripts">Transcripts</a> / <span>{{ media.filename }}</span></div>
-  <div class="head">
-    <div class="grow titlerow"><h1>{{ media.filename }}</h1>
-      <button type="button" class="btn sm ghost icon" aria-label="Rename" title="Rename" x-on:click="$store.rename.open('{{ media.id }}', {{ media.filename | tojson | forceescape }})"><svg class="i"><use href="#i-edit"/></svg></button>
-      {{ pin_button('media', media.id, media.pinned) }}
+  <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <a href="/projects/{{ project.id }}/transcripts">Transcripts</a></div>
+  <div class="topbar">
+    <div class="titlerow"><h1>{{ media.filename }}</h1>
+      <button type="button" class="status" x-show="mode === 'revise'" x-bind:class="{ done: reviewed }" x-on:click="toggleReviewed()"
+              x-bind:title="reviewed ? 'Mark as not reviewed' : 'Mark as reviewed'" x-bind:aria-pressed="reviewed" title="Mark as reviewed">
+        <svg class="i" x-show="reviewed" x-cloak><use href="#i-check"/></svg><span x-text="reviewed ? 'Reviewed' : 'Not reviewed'">Not reviewed</span></button>
     </div>
-    <div class="seg-ctl mode-switch" role="group" aria-label="Mode">
-      <button x-bind:class="{ on: mode === 'revise' }" x-bind:aria-pressed="mode === 'revise'" x-on:click="setMode('revise')">Revise</button>
-      <button x-bind:class="{ on: mode === 'code' }" x-bind:aria-pressed="mode === 'code'" x-on:click="setMode('code')">Code</button>
+    <div class="modes" role="group" aria-label="Mode">
+      <button type="button" class="revise" x-bind:class="{ on: mode === 'revise' }" x-bind:aria-pressed="mode === 'revise'" x-on:click="setMode('revise')"><svg class="i"><use href="#i-edit"/></svg>Revise</button>
+      <button type="button" class="code" x-bind:class="{ on: mode === 'code' }" x-bind:aria-pressed="mode === 'code'" x-on:click="setMode('code')"><svg class="i"><use href="#i-tag"/></svg>Code</button>
     </div>
-    <div class="seg-ctl" role="group" aria-label="Version" x-show="mode === 'revise'">
-      <button x-bind:class="{ on: $store.exp.version === 'original' }" x-on:click="$store.exp.version = 'original'">Original</button>
-      <button x-bind:class="{ on: $store.exp.version === 'revised' }" x-on:click="$store.exp.version = 'revised'">Revised</button>
+    <div class="actions">
+    {# In Code mode, export returns once it can include the codes. #}
+    <button class="btn" x-show="mode === 'revise'" x-on:click="$store.dlg.show({{ {'projectId': project.id, 'mediaIds': [media.id], 'count': 1, 'name': media.filename} | tojson | forceescape }})"><svg class="i"><use href="#i-down"/></svg>Export</button>
+    <div x-data="{ pinned: {{ 'true' if media.pinned else 'false' }} }">
+      {% call more_menu(media.filename) %}
+        <button type="button" x-show="mode === 'revise' && version === 'revised'" x-on:click="$store.exp.version = 'original'">Show original</button>
+        <a href="/media/{{ media.id }}/text" x-bind:href="'/media/{{ media.id }}/text?' + $store.exp.qs()">View as text</a>
+        <button type="button" x-on:click="$store.rename.open('{{ media.id }}', {{ media.filename | tojson | forceescape }})">Rename</button>
+        <button type="button" x-on:click="pinned = await $store.app.pin('media', '{{ media.id }}', !pinned)" x-text="pinned ? 'Unpin from the sidebar' : 'Pin to the sidebar'">Pin to the sidebar</button>
+        <button type="button" x-on:click="toggleReviewed()" x-text="reviewed ? 'Mark as not reviewed' : 'Mark as reviewed'">Mark as reviewed</button>
+      {% endcall %}
     </div>
-    <button class="btn" x-show="mode === 'revise'" x-bind:class="{ ok: reviewed }" x-on:click="toggleReviewed()" x-bind:aria-pressed="reviewed">
-      <svg class="i" x-show="reviewed" x-cloak><use href="#i-check"/></svg><span x-text="reviewed ? 'Reviewed' : 'Mark as reviewed'">Mark as reviewed</span></button>
-    <a class="btn" x-show="mode === 'revise'" href="/media/{{ media.id }}/text" x-bind:href="'/media/{{ media.id }}/text?' + $store.exp.qs()"><svg class="i"><use href="#i-lines"/></svg>View text</a>
-    <button class="btn primary" x-on:click="$store.dlg.show({{ {'projectId': project.id, 'mediaIds': [media.id], 'count': 1, 'name': media.filename} | tojson | forceescape }})"><svg class="i"><use href="#i-down"/></svg>Export</button>
+    </div>
   </div>
-
-  <section class="card spk-strip" aria-label="Speakers" x-show="speakers.length && mode === 'revise'" x-cloak>
-    <h2>Speakers</h2>
-    <template x-for="s in speakers" x-bind:key="s.id">
-      <div class="spk-chip" x-bind:style="'--c:' + color(s.id)">
-        <span class="avatar" x-text="initial(s.id)"></span>
-        <input type="text" maxlength="80" x-bind:value="s.name" x-bind:placeholder="s.id" x-on:change="rename(s, $event.target.value)" aria-label="Speaker name">
-        <small class="num" x-text="share(s.id) + '%'"></small>
-        <div class="bar"><i x-bind:style="'width:' + share(s.id) + '%'"></i></div>
-      </div>
-    </template>
-    <span class="muted small hintline">Names apply everywhere, including exports.</span>
-  </section>
 
   <div class="review{% if is_video %} has-video{% endif %}" x-bind:class="{ theater: {{ 'theater' if is_video else 'false' }} && mode === 'revise', coding: mode === 'code', picture: mode === 'code' && showPicture }">
     {% if is_video %}
@@ -64,9 +57,20 @@
       <div class="empty" x-show="!loading && !turns.length" x-cloak>This transcript is empty. No speech was detected.</div>
 
       <div class="txbar" x-show="!loading && editable" x-cloak>
-        <button class="btn sm" x-on:click="openFind()"><svg class="i"><use href="#i-search"/></svg>Find &amp; replace</button>
-        <button class="btn sm" x-on:click="openAdd(null)"><svg class="i"><use href="#i-plus"/></svg>Add excerpt at <span x-text="fmt(cur)"></span></button>
-        <button class="btn sm ghost" x-on:click="undo()" x-bind:disabled="!canUndo"><svg class="i"><use href="#i-undo"/></svg>Undo</button>
+        <div class="speakers" role="group" aria-label="Speakers">
+          <template x-for="s in speakers" x-bind:key="s.id">
+            <span class="spk" x-bind:style="'--c:' + color(s.id)">
+              <button type="button" class="spk-name" x-show="renaming !== s.id" x-on:click="renaming = s.id; focusSoon($el.nextElementSibling)"
+                      x-bind:title="'Talks ' + share(s.id) + '% of the time. Click to rename.'"><span class="cdot" style="background:var(--c)"></span><span x-text="s.name || s.id"></span></button>
+              <input type="text" maxlength="80" x-show="renaming === s.id" x-bind:value="s.name" x-bind:placeholder="s.id" aria-label="Speaker name"
+                     x-on:blur="renaming = null; rename(s, $event.target.value)" x-on:keydown.enter.prevent="$el.blur()" x-on:keydown.escape.prevent="$el.value = s.name; $el.blur()">
+            </span>
+          </template>
+        </div>
+        <span style="flex:1"></span>
+        <button type="button" class="btn sm ghost icon" x-on:click="openFind()" aria-label="Find and replace" title="Find and replace"><svg class="i"><use href="#i-search"/></svg></button>
+        <button type="button" class="btn sm ghost icon" x-on:click="openAdd(null)" aria-label="Add excerpt" x-bind:title="'Add an excerpt at ' + fmt(cur)"><svg class="i"><use href="#i-plus"/></svg></button>
+        <button type="button" class="btn sm ghost icon" x-on:click="undo()" x-bind:disabled="!canUndo" aria-label="Undo" title="Undo"><svg class="i"><use href="#i-undo"/></svg></button>
       </div>
       <div class="txbar" x-show="!loading && mode === 'code'" x-cloak>
         <div class="seg-ctl" role="group" aria-label="Show codes as">
@@ -79,8 +83,11 @@
         {% if is_video %}<label class="tick"><input type="checkbox" x-model="showPicture"> Show picture</label>{% endif %}
         <label class="tick"><input type="checkbox" x-model="pauseOnCode"> Pause while I code</label>
       </div>
-      <p class="muted small hint" x-show="!loading && turns.length && version === 'original'" x-cloak>This is the original transcription, exactly as produced. It is read-only; switch to Revised to make changes.</p>
-      <p class="muted small hint" x-show="!loading && turns.length && editable" x-cloak>Click a word to play from it. Double-click to correct the text. Select words to give them to another speaker.</p>
+      <div class="txbar original" x-show="!loading && mode === 'revise' && version === 'original'" x-cloak>
+        <span class="muted small">Original transcription (read-only)</span>
+        <span style="flex:1"></span>
+        <button type="button" class="btn sm" x-on:click="$store.exp.version = 'revised'">Back to revised</button>
+      </div>
 
       <div class="resume" x-show="editable && bookmarkRow" x-cloak>
         <svg class="i"><use href="#i-flag"/></svg>

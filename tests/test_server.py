@@ -316,8 +316,11 @@ def test_review_page_layout_for_video(client, video):
     assert 'role="separator"' not in html                            # drag-resizing was replaced by theater mode
     assert "subline" not in html                                      # no "52:09 · EN · engine · speakers" under the title
     assert 'aria-label="Slower"' in html and 'aria-label="Faster"' in html  # speed: presets plus - / + steppers
-    # speakers moved out of the side column into a strip above the transcript and video
-    assert html.index('aria-label="Speakers"') < html.index('class="review has-video"') or html.index('aria-label="Speakers"') < html.index('class="review')
+    # the header holds the title, the Revise | Code switch, export and a "more" menu; speakers sit with the tools
+    for label in ('aria-label="Mode"', 'aria-label="Speakers"', "Show original", "View as text", "Rename"):
+        assert label in html, label
+    header = html[html.index('class="topbar"'):html.index('class="review has-video"')]
+    assert 'aria-label="Version"' not in header and "Click a word to play" not in html  # no second switch, no instructions
     assert f'href="/projects/{pid}/transcripts"' in html
 
 

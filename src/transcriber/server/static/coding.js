@@ -26,7 +26,7 @@
       filter: { set: "", coder: "", off: {}, only: false },
       pauseOnCode: store("transcriber.pauseoncode") !== "0",
       showPicture: store("transcriber.codepicture") === "1",
-      picker: null, card: null, codedTurns: {}, stopAt: null, resumeAfter: false,
+      picker: null, card: null, codedTurns: {}, stopAt: null, resumeAfter: false, newCode: { open: false, name: "" },
 
       // ---- setting up -------------------------------------------------------------------
       initCoding() {
@@ -47,7 +47,7 @@
         if (document.fonts) document.fonts.ready.then(redraw);
         document.addEventListener("keydown", (e) => this.codingKey(e));
         document.addEventListener("mousedown", (e) => {
-          if (this.picker && !e.target.closest(".picker, .flow")) this.closePicker(!e.target.closest(".player"));
+          if (this.picker && !e.target.closest(".picker, .flow, .codes")) this.closePicker(!e.target.closest(".player"));
           if (this.card && !e.target.closest(".codecard, .code-label")) this.closeCard();
         });
       },
@@ -277,8 +277,10 @@
         const tx = txEl().getBoundingClientRect();
         const first = marked[0].getBoundingClientRect(), last = marked[marked.length - 1].getBoundingClientRect();
         const bar = document.querySelector(".player").getBoundingClientRect();
+        const tools = [...document.querySelectorAll(".txbar")].find((e) => e.offsetParent);
+        const clear = tools ? tools.getBoundingClientRect().bottom : 0;  // the pinned header and toolbar
         const below = last.bottom + 8, above = first.top - 8 - box.offsetHeight;
-        const top = below + box.offsetHeight > bar.top && above > 0 ? above : below;
+        const top = below + box.offsetHeight > bar.top && above > clear ? above : below;
         this.picker.x = Math.max(8, Math.min(first.left - tx.left, tx.width - box.offsetWidth - 8));
         this.picker.y = top - tx.top;
       },
@@ -302,8 +304,9 @@
         const first = this.picker.shortcuts.map((id) => this.code(id)).filter(Boolean);
         return [...first, ...this.codes.filter((c) => !this.picker.shortcuts.includes(c.id))].map(item);
       },
+      pathOf(text) { return text.split(/[>›]/).map((p) => p.trim()).filter(Boolean); },  // "Parent > Child"
       get newCodeName() {  // what "Create" would make, if the search names no existing code
-        const parts = this.picker ? this.picker.query.split(/[>›]/).map((p) => p.trim()).filter(Boolean) : [];
+        const parts = this.picker ? this.pathOf(this.picker.query) : [];
         if (!parts.length) return "";
         const path = parts.join(" › ").toLowerCase();
         return this.codes.some((c) => c.path.join(" › ").toLowerCase() === path) ? "" : parts.join(" › ");
@@ -321,21 +324,40 @@
           }
         } catch (e) { toast(e.message); }
       },
+      // Make sure each code along the path exists; returns the last one's id.
+      async ensureCode(names) {
+        let parent = null;
+        for (const name of names) {
+          const found = this.codes.find((c) => c.parent_id === parent && c.name.toLowerCase() === name.toLowerCase());
+          if (found) { parent = found.id; continue; }
+          parent = (await api("POST", "/api/projects/" + pid + "/codes", { name, parent_id: parent })).result;
+          await this.loadCoding();
+        }
+        return parent;
+      },
       async createCode() {
-        const names = this.newCodeName.split(" › ").filter(Boolean);
+        const names = this.pathOf(this.newCodeName);
         if (!names.length) return;
         try {
-          let parent = null;
-          for (const name of names) {
-            const found = this.codes.find((c) => c.parent_id === parent && c.name.toLowerCase() === name.toLowerCase());
-            if (found) { parent = found.id; continue; }
-            parent = (await api("POST", "/api/projects/" + pid + "/codes", { name, parent_id: parent })).result;
-            await this.loadCoding();
-          }
+          const id = await this.ensureCode(names);
           this.picker.query = "";
-          if (!this.applied(parent)) await this.toggleApply(parent);
+          if (!this.applied(id)) await this.toggleApply(id);
           this.$nextTick(() => this.placePicker());
         } catch (e) { toast(e.message); }
+      },
+      // "New code" in the panel: with words selected, the new code goes straight onto them.
+      async createFromPanel() {
+        const names = this.pathOf(this.newCode.name);
+        if (!names.length) return;
+        try {
+          const id = await this.ensureCode(names);
+          this.newCode = { open: false, name: "" };
+          if (this.picker && !this.applied(id)) await this.toggleApply(id);
+        } catch (e) { toast(e.message); }
+      },
+      paletteClick(code) {
+        if (this.picker) this.toggleApply(code.id);
+        else this.toggleCode(code, !this.codeChecked(code));
       },
       pickerEnter() {
         if (this.newCodeName && !this.pickerItems.length) this.createCode();

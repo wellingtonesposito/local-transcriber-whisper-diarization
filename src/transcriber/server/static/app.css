@@ -185,7 +185,7 @@ details > summary { cursor: pointer; color: var(--blue-text); font-size: 13.5px;
 .media-card { padding: 10px; }
 /* theater mode: the video spans the full width and stays in view; the transcript sits below it */
 .review.has-video.theater { grid-template-columns: minmax(0, 1fr); grid-template-areas: "media" "tx"; gap: 14px; }
-.theater .media { top: 0; z-index: 8; padding: 12px 0 8px; background: var(--bg); }
+.theater .media { top: var(--topbar, 0px); z-index: 8; padding: 12px 0 8px; background: var(--bg); }
 .theater .media video { max-height: clamp(200px, 44vh, 600px); margin: 0 auto; }
 .theater .media-card { position: relative; padding: 8px; }
 /* in theater mode the buttons float over the video instead of taking a row of their own */
@@ -194,13 +194,6 @@ details > summary { cursor: pointer; color: var(--blue-text); font-size: 13.5px;
 .theater .vtools .btn:hover { background: rgba(255, 255, 255, .16); }
 .theater .vtools .btn.ghost { border-color: transparent; }
 /* speakers strip */
-.spk-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding: 12px 18px; margin-bottom: 18px; }
-.spk-chip { display: grid; grid-template-columns: 28px minmax(120px, 190px) auto; gap: 3px 10px; align-items: center; }
-.spk-chip .avatar { width: 28px; height: 28px; border-radius: 9px; font-size: 12px; }
-.spk-chip input { font: inherit; font-weight: 600; border: 1px solid transparent; background: transparent; padding: 4px 6px; margin: -4px -6px; border-radius: 7px; width: calc(100% + 12px); color: var(--text); }
-.spk-chip input:hover, .spk-chip input:focus { border-color: var(--border-strong); background: var(--surface); }
-.spk-chip small { color: var(--muted); } .spk-chip .bar { grid-column: 2 / -1; height: 4px; } .spk-chip .bar i { background: var(--c); }
-.spk-strip .hintline { margin-left: auto; }
 .vtools { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .tx { padding: 8px; }
 .line { display: grid; grid-template-columns: 62px minmax(0,1fr); gap: 0 14px; padding: 14px 16px; border-radius: 12px; position: relative; }
@@ -225,7 +218,6 @@ dl.kv { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 0
 .times { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; margin-top: 4px; }
 
 /* turns: one block per speaker, words are individually highlightable */
-.hint { margin: 10px 16px 4px; }
 .who .tools { margin-left: auto; display: none; gap: 4px; }
 .line:hover .who .tools, .line:focus-within .who .tools, .line.editing .who .tools { display: inline-flex; }
 .flow { font-size: 16px; line-height: 1.7; }
@@ -248,7 +240,25 @@ dl.kv { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 0
 .btn.ok { background: color-mix(in srgb, var(--sage) 30%, var(--surface)); border-color: color-mix(in srgb, var(--sage) 70%, var(--surface)); color: var(--ok-text); }
 
 /* revision tools */
-.txbar { display: flex; gap: 8px; flex-wrap: wrap; padding: 8px 12px 4px; }
+/* The header and toolbar stay put while the transcript scrolls, so the mode is always in view. */
+.topbar { position: sticky; top: 0; z-index: 15; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 0 12px; }
+.topbar.stuck { background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px); }  /* only once it overlaps text */
+.topbar .actions { display: flex; align-items: center; gap: 6px; }
+.topbar .titlerow { flex: 1; min-width: 200px; gap: 10px; }
+.status { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border-strong); background: transparent; color: var(--muted); border-radius: 99px; padding: 2px 11px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.status svg.i { width: 13px; height: 13px; }
+.status.done { border-color: transparent; background: color-mix(in srgb, var(--sage) 34%, var(--surface)); color: var(--ok-text); }
+.modes { display: inline-flex; padding: 3px; gap: 3px; border-radius: 11px; border: 1px solid var(--border-strong); background: var(--surface); }
+.modes button { display: inline-flex; align-items: center; gap: 7px; border: 0; background: transparent; color: var(--muted); padding: 6px 16px; border-radius: 8px; font-weight: 600; }
+.modes button svg.i { width: 16px; height: 16px; }
+.modes .revise.on { background: color-mix(in srgb, var(--blue) 18%, var(--surface)); color: var(--blue-text); }
+.modes .code.on { background: var(--text); color: var(--surface); }
+.txbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 12px 8px; position: sticky; top: var(--topbar, 0px); z-index: 12; background: var(--surface); border-bottom: 1px solid var(--border); border-radius: var(--r) var(--r) 0 0; }
+.theater .txbar { position: static; }  /* the pinned video has the top of the window */
+.speakers { display: flex; flex-wrap: wrap; gap: 6px; }
+.spk-name { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 99px; padding: 3px 12px; font-size: 13px; font-weight: 600; }
+.spk-name:hover { border-color: var(--border-strong); background: var(--surface-2); }
+.spk input { font-size: 13px; padding: 3px 10px; width: 170px; border-radius: 99px; }
 .resume { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--buff) 26%, var(--surface)); font-size: 14px; }
 .line.flagged { box-shadow: inset 3px 0 0 var(--red); }
 .tag.flag { display: inline-flex; align-items: center; gap: 4px; background: color-mix(in srgb, var(--red) 12%, var(--surface)); color: var(--red-text); }
@@ -381,19 +391,27 @@ ol.how { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 1
 .plist { max-height: 200px; overflow: auto; margin: 8px 0; padding-left: 20px; font-size: 13.5px; }
 @media (max-width: 900px) { .cbook { grid-template-columns: 1fr; } }
 /* ---- coding ---- */
-.review.coding, .review.has-video.coding { display: grid; grid-template-columns: minmax(0, 1fr) 260px; grid-template-areas: "tx codes"; gap: 20px; align-items: start; }
+/* Code mode is its own workspace: a frame around it, and the codes as a palette on the left. */
+.review.coding, .review.has-video.coding { display: grid; grid-template-columns: 232px minmax(0, 1fr); grid-template-areas: "codes tx"; gap: 14px; align-items: start;
+  border: 2px solid var(--text); border-radius: 18px; padding: 12px; background: color-mix(in srgb, var(--text) 5%, var(--bg)); }
 .review.coding .tx { grid-area: tx; position: relative; }
 .review.coding .media { display: none; }
-.review.has-video.coding.picture { grid-template-areas: "tx media" "tx codes"; grid-template-rows: auto 1fr; }
+.review.has-video.coding.picture { grid-template-areas: "codes media" "codes tx"; grid-template-rows: auto 1fr; }
 .review.has-video.coding.picture .media { display: block; grid-area: media; position: static; }
-.codes { grid-area: codes; position: sticky; top: 20px; max-height: calc(100vh - 170px); overflow: auto; padding: 12px; font-size: 13.5px; }
+.review.has-video.coding.picture .media video { max-height: 34vh; }
+.codes { grid-area: codes; position: sticky; top: calc(var(--topbar, 0px) + 12px); max-height: calc(100vh - var(--topbar, 0px) - 150px); overflow: auto; padding: 12px; font-size: 13.5px; }
 .codes h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; display: flex; justify-content: space-between; gap: 8px; }
 .codes h2 a { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .codes select { font-size: 13px; padding: 5px 8px; margin-bottom: 8px; }
+.pal { display: flex; align-items: center; gap: 6px; }
+.pal button { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; border: 0; background: transparent; color: var(--text); text-align: left; padding: 4px 6px; border-radius: 7px; font-size: 13.5px; }
+.pal button:hover { background: var(--surface-2); }
+.pal button[aria-pressed=true] { background: color-mix(in srgb, var(--blue) 16%, var(--surface)); }
+.pal button .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal .n { color: var(--muted); font-size: 12px; }
+.codes input[type=text] { font-size: 13px; padding: 5px 8px; margin-top: 4px; }
 .codes label, .tick { display: flex; align-items: center; gap: 7px; cursor: pointer; padding: 2px 0; }
 .tick { font-size: 13px; color: var(--muted); }
-.codes label .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.codes label .n { color: var(--muted); font-size: 12px; }
 .codes .sep { border-top: 1px solid var(--border); margin: 10px 0 8px; }
 .lost { border-top: 1px solid var(--border); padding: 8px 0 0; margin-top: 8px; }
 .lost blockquote { margin: 0 0 2px; }
@@ -424,12 +442,14 @@ ol.how { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 1
   .review.coding, .review.has-video.coding, .review.has-video.coding.picture { grid-template-columns: minmax(0, 1fr); grid-template-areas: "codes" "tx"; grid-template-rows: none; }
   .review.has-video.coding.picture { grid-template-areas: "media" "codes" "tx"; }
   .codes { position: static; max-height: 220px; }
+  .review.coding, .review.has-video.coding { padding: 8px; }
 }
 @media (max-width: 1000px) { .work { grid-template-columns: 1fr; } .review.has-video { grid-template-columns: minmax(0, 1fr); grid-template-areas: "media" "tx"; } .settings { position: static; } .media { position: static; } .modal { grid-template-columns: 1fr; } .modal .r { border-radius: 0 0 18px 18px; } }
 @media (max-width: 760px) {
   .fmts { grid-template-columns: 1fr; }
   .app { grid-template-columns: 1fr; } .side { position: static; height: auto; flex-direction: row; align-items: center; padding: 10px 14px; overflow-x: auto; gap: 14px; border-right: 0; border-bottom: 1px solid var(--border); }
   .side .hide-btn { display: none; }
+  .topbar { position: static; }  /* too tall to pin in a narrow window */
   .seg-edit { flex-wrap: wrap; } .seg-edit .txt { flex-basis: 100%; }  /* speaker and Remove go underneath */
   .seg-side { flex-direction: row; width: auto; } .seg-side select { width: auto; max-width: 150px; }
   .line .who { flex-wrap: wrap; }  /* keeps Done and the other tools inside the card */
