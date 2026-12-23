@@ -71,12 +71,13 @@ accepted) the finished stages are kept and **Retry** resumes where it stopped.
 | Vocabulary / context | Names, jargon, acronyms to help spelling. |
 
 **Transcripts screen.** Open it from the project in the sidebar (or the **Transcripts** button). It lists every transcribed
-recording with its state: **To review**, **In review** (you have made changes, flagged a stopping point or named
-speakers) or **Reviewed** (you marked it done). Filter by state, open a transcript, read its text, pin it, or export one
-or all of them. The **⋯** menu renames it, marks it reviewed or deletes the transcript. Recordings stay on the
+recording with two tags. The first is **To review**, **In review** (you have made changes, flagged a stopping point or
+named speakers) or **Reviewed** (you marked it done); the second is **To code** or **Coded** (you marked it done). Click a
+tag to open the transcript in Revise or Code mode. Filter by either, read the text, pin, or export one or all of them. The
+**⋯** menu renames it, marks it reviewed or coded, or deletes the transcript. Recordings stay on the
 **Recordings** screen, which is only about uploading and transcribing.
 
-**Review page.** The header holds the title, whether you have reviewed it (click to change), the **Revise | Code** switch,
+**Review page.** The header holds the title, whether you have reviewed it (in Code mode, coded it; click to change), the **Revise | Code** switch,
 **Export** and a **⋯** menu (show the original, view as text, rename, pin). The header and toolbar stay in view while you
 scroll. Speaker names sit above the transcript: click one to rename it, hover to see that speaker's share of the talking
 time. Each speaker's consecutive lines are shown as one block. While the recording plays, the word being spoken is

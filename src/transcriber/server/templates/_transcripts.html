@@ -6,23 +6,29 @@
 {% if items %}
 <div class="card files" x-data>
   <div class="top">
-    <div class="seg-ctl" role="group" aria-label="Filter transcripts">
+    <div class="seg-ctl filters" role="group" aria-label="Filter transcripts">
       <button x-bind:class="{ on: filter === 'all' }" x-on:click="filter = 'all'">All <span class="num">{{ tstats.total }}</span></button>
       <button x-bind:class="{ on: filter === 'todo' }" x-on:click="filter = 'todo'">To review <span class="num">{{ tstats.to_review }}</span></button>
       <button x-bind:class="{ on: filter === 'reviewed' }" x-on:click="filter = 'reviewed'">Reviewed <span class="num">{{ tstats.reviewed }}</span></button>
+      <span class="sep" aria-hidden="true"></span>
+      <button x-bind:class="{ on: filter === 'tocode' }" x-on:click="filter = 'tocode'">To code <span class="num">{{ tstats.to_code }}</span></button>
+      <button x-bind:class="{ on: filter === 'coded' }" x-on:click="filter = 'coded'">Coded <span class="num">{{ tstats.coded }}</span></button>
     </div>
     <span class="grow"></span>
     <button class="btn sm" x-on:click="$store.dlg.show({{ {'projectId': project.id, 'mediaIds': done_ids, 'count': done_ids | length, 'name': project.name} | tojson | forceescape }})"><svg class="i"><use href="#i-down"/></svg>Export all</button>
   </div>
   {% for m in items %}
-  <div class="frow" data-media="{{ m.id }}" data-status="{{ m.status }}" x-show="show('{{ m.state }}')">
+  <div class="frow" data-media="{{ m.id }}" data-status="{{ m.status }}" x-show="show({{ 'true' if m.state == 'reviewed' else 'false' }}, {{ 'true' if m.coded else 'false' }})">
     <div class="fic"><svg class="i"><use href="#i-doc"/></svg></div>
     <div style="min-width:0">
       <div class="fname" title="{{ m.filename }}"><a href="/media/{{ m.id }}">{{ m.filename }}</a></div>
       <div class="fmeta num">{{ m.duration | duration }}{% if m.info.language %} · {{ m.info.language | upper }}{% endif %}{% if m.speaker_names %} · {{ m.speaker_names[:3] | join(', ') }}{% if m.speaker_names | length > 3 %} +{{ m.speaker_names | length - 3 }}{% endif %}{% endif %}</div>
     </div>
     <div class="fstat">
-      <span class="pill {{ state_class[m.state] }}">{{ state_labels[m.state] }}</span>
+      <div class="tags">
+        <a class="pill {{ state_class[m.state] }}" href="/media/{{ m.id }}" title="Open in Revise">{{ state_labels[m.state] }}</a>
+        <a class="pill {{ 'done' if m.coded else 'queued' }}" href="/media/{{ m.id }}?mode=code" title="Open in Code">{{ 'Coded' if m.coded else 'To code' }}</a>
+      </div>
       <div class="msg">{% if m.edits %}{{ m.edits }} edit{{ '' if m.edits == 1 else 's' }}{% else %}No edits yet{% endif %}</div>
     </div>
     <div class="fact">
@@ -32,6 +38,7 @@
       {{ pin_button('media', m.id, m.pinned) }}
       {% call more_menu(m.filename) %}
         <button type="button" x-on:click="$store.app.setReviewed('{{ m.id }}', {{ 'false' if m.state == 'reviewed' else 'true' }})">{{ 'Mark to review' if m.state == 'reviewed' else 'Mark reviewed' }}</button>
+        <button type="button" x-on:click="$store.app.setCoded('{{ m.id }}', {{ 'false' if m.coded else 'true' }})">{{ 'Mark to code' if m.coded else 'Mark coded' }}</button>
         {% if not lent %}
         <button type="button" x-on:click="$store.rename.open('{{ m.id }}', {{ m.filename | tojson | forceescape }})">Rename</button>
         <button type="button" class="danger" x-on:click="$store.app.deleteTranscript('{{ m.id }}', {{ m.filename | tojson | forceescape }}, {{ coded_counts.get(m.id, 0) }})">Delete transcript</button>

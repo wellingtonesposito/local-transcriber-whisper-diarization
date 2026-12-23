@@ -5,7 +5,7 @@
   document.addEventListener("alpine:init", () => {
     const { api, toast, store, refreshNav } = window.Transcriber;
 
-    Alpine.data("review", (mid, reviewedInitial, pid) => {
+    Alpine.data("review", (mid, reviewedInitial, pid, codedInitial) => {
       // Kept outside Alpine's reactive state: thousands of word timings would make every update expensive.
       const words = new Map();    // excerpt id -> [[word, start, end], ...]
       const segTurn = new Map();  // excerpt id -> turn id
@@ -25,7 +25,7 @@
 
       const revising = {
         rows: [], turns: [], speakers: [], info: {}, blocks: [],
-        active: -1, activeTurn: -1, editing: null, loading: true, reviewed: !!reviewedInitial, canUndo: false,
+        active: -1, activeTurn: -1, editing: null, loading: true, reviewed: !!reviewedInitial, coded: !!codedInitial, canUndo: false,
         playing: false, cur: 0, total: 0, rate: 1, rates: [0.75, 1, 1.25, 1.5], minRate: 0.25, maxRate: 3,
         volume: Number.isFinite(parseFloat(store("transcriber.volume"))) ? parseFloat(store("transcriber.volume")) : 1,
         muted: store("transcriber.muted") === "1",
@@ -95,6 +95,7 @@
           this.readonly = d.readonly;
           this.bookmark = d.bookmark;
           this.reviewed = d.reviewed;
+          this.coded = d.coded;
           if (!this.total) this.total = d.media.duration || 0;
           this.buildTurns(); this.buildBlocks();
           // Blocks can merge or split; stay in edit mode on whichever one now holds that excerpt.
@@ -248,6 +249,10 @@
             if (r.reviewed) this.bookmark = null;  // a finished transcript has no "stopped here" flag
             refreshNav();
           }
+          catch (e) { toast(e.message); }
+        },
+        async toggleCoded() {
+          try { this.coded = (await api("PUT", url + "/coded", { coded: !this.coded })).coded; }
           catch (e) { toast(e.message); }
         },
         onTime() { this.sync(); },

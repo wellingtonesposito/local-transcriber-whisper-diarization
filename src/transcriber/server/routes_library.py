@@ -44,7 +44,7 @@ def register(web: Web) -> None:
             raise HTTPException(409, "There is no transcript to delete.")
         web.db.lose_codings(mid)  # kept, with their quotes, in the coding view's unplaced list
         documents.delete_transcript(m)
-        web.db.update_media(mid, status="uploaded", stage="", progress=0, message="", error="", reviewed=0,
+        web.db.update_media(mid, status="uploaded", stage="", progress=0, message="", error="", reviewed=0, coded=0,
                             bookmark=None, summary="", pinned=0, opened_at=None)
         return {"ok": True}
 

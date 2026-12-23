@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS media (
     status TEXT NOT NULL DEFAULT 'uploaded', stage TEXT DEFAULT '', progress REAL DEFAULT 0,
     message TEXT DEFAULT '', error TEXT DEFAULT '', created_at REAL NOT NULL,
     reviewed INTEGER NOT NULL DEFAULT 0, summary TEXT NOT NULL DEFAULT '',
-    pinned INTEGER NOT NULL DEFAULT 0, opened_at REAL, bookmark INTEGER
+    pinned INTEGER NOT NULL DEFAULT 0, opened_at REAL, bookmark INTEGER, coded INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS exports (
     id TEXT PRIMARY KEY, media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
@@ -76,7 +76,7 @@ NEW_COLUMNS = {
     "projects": (("pinned", FLAG), ("archived", FLAG), ("share", "TEXT NOT NULL DEFAULT ''")),
     "codes": (("position", FLAG),),
     "media": (("reviewed", FLAG), ("summary", "TEXT NOT NULL DEFAULT ''"), ("pinned", FLAG),
-              ("opened_at", "REAL"), ("bookmark", "INTEGER")),
+              ("opened_at", "REAL"), ("bookmark", "INTEGER"), ("coded", FLAG)),
 }
 
 

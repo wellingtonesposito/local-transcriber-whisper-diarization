@@ -124,7 +124,7 @@ class JobManager:
             set_aside_revision(self.db.get_media(mid))  # old corrections don't apply to a new transcription
             self.db.lose_codings(mid)
             self.db.update_media(mid, status="done", stage="", progress=1.0, message="", error="",
-                                 reviewed=0, bookmark=None, summary=self._summary(job))
+                                 reviewed=0, coded=0, bookmark=None, summary=self._summary(job))
         elif status == "cancelled":
             self.db.update_job(job["id"], status="cancelled", finished_at=time.time())
             self.db.update_media(mid, status="cancelled", stage="", progress=0, message="Cancelled")

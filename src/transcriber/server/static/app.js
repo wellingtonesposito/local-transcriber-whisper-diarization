@@ -83,6 +83,10 @@
         try { await api("PUT", "/api/media/" + id + "/reviewed", { reviewed: value }); refreshFiles(); }
         catch (e) { toast(e.message); }
       },
+      async setCoded(id, value) {
+        try { await api("PUT", "/api/media/" + id + "/coded", { coded: value }); refreshFiles(); }
+        catch (e) { toast(e.message); }
+      },
       async removeMedia(id, name, done, coded) {
         const codes = coded ? " and its " + coded + (coded === 1 ? " coded passage" : " coded passages") : "";
         const msg = done || coded ? 'Remove "' + name + '", its transcript' + codes + '? This cannot be undone.' : 'Remove "' + name + '"?';

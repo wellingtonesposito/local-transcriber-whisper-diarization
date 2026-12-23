@@ -6,13 +6,16 @@
 {% block wrapclass %} wide{% endblock %}
 {% block content %}
 {% set lent = project.share and project.share.me != project.share.owner %}  {# shared with you: the owner's files #}
-<div x-data="review('{{ media.id }}', {{ 'true' if media.reviewed else 'false' }}, '{{ project.id }}')" x-init="load()">
+<div x-data="review('{{ media.id }}', {{ 'true' if media.reviewed else 'false' }}, '{{ project.id }}', {{ 'true' if media.coded else 'false' }})" x-init="load()">
   <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <a href="/projects/{{ project.id }}/transcripts">Transcripts</a>{% if lent %}<span class="lentnote" x-show="mode === 'revise'">Shared by {{ project.share.owner }} · read-only</span>{% endif %}</div>
   <div class="topbar">
     <div class="titlerow"><h1>{{ media.filename }}</h1>
       <button type="button" class="status" x-show="mode === 'revise'" x-bind:class="{ done: reviewed }" x-on:click="toggleReviewed()"
               x-bind:title="reviewed ? 'Mark as not reviewed' : 'Mark as reviewed'" x-bind:aria-pressed="reviewed" title="Mark as reviewed">
         <svg class="i" x-show="reviewed" x-cloak><use href="#i-check"/></svg><span x-text="reviewed ? 'Reviewed' : 'Not reviewed'">Not reviewed</span></button>
+      <button type="button" class="status" x-show="mode === 'code'" x-cloak x-bind:class="{ done: coded }" x-on:click="toggleCoded()"
+              x-bind:title="coded ? 'Mark as not coded' : 'Mark as coded'" x-bind:aria-pressed="coded">
+        <svg class="i" x-show="coded" x-cloak><use href="#i-check"/></svg><span x-text="coded ? 'Coded' : 'Not coded'">Not coded</span></button>
     </div>
     <div class="modes" role="group" aria-label="Mode">
       <button type="button" class="revise" x-bind:class="{ on: mode === 'revise' }" x-bind:aria-pressed="mode === 'revise'" x-on:click="setMode('revise')"><svg class="i"><use href="#i-edit"/></svg>Revise</button>
@@ -28,6 +31,7 @@
         {% if not lent %}<button type="button" x-on:click="$store.rename.open('{{ media.id }}', {{ media.filename | tojson | forceescape }})">Rename</button>{% endif %}
         <button type="button" x-on:click="pinned = await $store.app.pin('media', '{{ media.id }}', !pinned)" x-text="pinned ? 'Unpin from the sidebar' : 'Pin to the sidebar'">Pin to the sidebar</button>
         <button type="button" x-on:click="toggleReviewed()" x-text="reviewed ? 'Mark as not reviewed' : 'Mark as reviewed'">Mark as reviewed</button>
+        <button type="button" x-on:click="toggleCoded()" x-text="coded ? 'Mark as not coded' : 'Mark as coded'">Mark as coded</button>
       {% endcall %}
     </div>
     </div>

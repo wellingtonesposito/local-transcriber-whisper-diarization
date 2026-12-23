@@ -44,7 +44,7 @@ def register(web: Web) -> None:
         return {"media": {"id": m["id"], "filename": m["filename"], "duration": m["duration"],
                           "language": original.language, "engine": original.engine, "model": original.model},
                 "version": version, "speakers": [{"id": s, "name": n} for s, n in rev.speakers.items()], "rows": rows,
-                "bookmark": m["bookmark"], "reviewed": bool(m["reviewed"]), "can_undo": documents.can_undo(m),
+                "bookmark": m["bookmark"], "reviewed": bool(m["reviewed"]), "coded": bool(m["coded"]), "can_undo": documents.can_undo(m),
                 "readonly": readonly(m["project_id"])}
 
     def change(mid: str, apply) -> dict:
@@ -148,6 +148,13 @@ def register(web: Web) -> None:
         web.db.update_media(mid, reviewed=int(reviewed), **({"bookmark": None} if reviewed else {}))
         return {"reviewed": reviewed}
 
+    @app.put("/api/media/{mid}/coded")
+    async def set_coded(mid: str, request: Request):
+        web.get_media_or_404(mid)
+        coded = bool((await request.json()).get("coded"))
+        web.db.update_media(mid, coded=int(coded))
+        return {"coded": coded}
+
     # ---- screens ----------------------------------------------------------------------------
     def transcript_items(pid: str) -> list[dict]:
         """One entry per transcribed recording, with the facts the Transcripts screen shows."""
@@ -174,6 +181,8 @@ def register(web: Web) -> None:
         items = transcript_items(p["id"])
         stats = {"total": len(items), "reviewed": sum(i["state"] == "reviewed" for i in items)}
         stats["to_review"] = stats["total"] - stats["reviewed"]
+        stats["coded"] = sum(bool(i["coded"]) for i in items)
+        stats["to_code"] = stats["total"] - stats["coded"]
         return {"project": p, "items": items, "tstats": stats, "exporters": get_exporters().values(),
                 "done_ids": [i["id"] for i in items], "nav_sub": "transcripts",
                 "coded_counts": web.db.coding_counts(p["id"], by="media_id")}

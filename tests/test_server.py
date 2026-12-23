@@ -301,6 +301,25 @@ def test_transcripts_screen_lists_review_state_and_exports(client, video):
     assert "To review" in client.get(f"/projects/{pid}/transcripts/list").text
 
 
+def test_transcripts_show_coding_status_and_each_tag_opens_its_mode(client, video):
+    pid, mid = transcribed(client, video)
+    url = f"/projects/{pid}/transcripts"
+    page = client.get(url).text
+    assert f'href="/media/{mid}" title="Open in Revise">To review</a>' in page
+    assert f'href="/media/{mid}?mode=code" title="Open in Code">To code</a>' in page
+    assert 'To code <span class="num">1</span>' in page and 'Coded <span class="num">0</span>' in page
+
+    assert client.put(f"/api/media/{mid}/coded", json={"coded": True}).json() == {"coded": True}
+    page = client.get(url).text
+    assert 'title="Open in Code">Coded</a>' in page and 'title="Open in Revise">To review</a>' in page  # independent
+    assert 'To code <span class="num">0</span>' in page and 'Coded <span class="num">1</span>' in page
+    assert client.get(f"/api/media/{mid}/transcript").json()["coded"] is True
+    assert client.put("/api/media/nope/coded", json={"coded": True}).status_code == 404
+
+    client.delete(f"/api/media/{mid}/transcript")  # a new transcript starts over
+    assert not client.app.state.db.get_media(mid)["coded"]
+
+
 def test_transcripts_screen_empty_state(client):
     pid = new_project(client)
     html = client.get(f"/projects/{pid}/transcripts").text
