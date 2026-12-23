@@ -67,7 +67,13 @@
         this.editing = null; this.adding = null; this.selection = null;
         if (this.find.open) this.closeFind();
         Alpine.store("exp").version = "revised";  // codes go on the revised copy
-        this.loadCoding();
+        return this.loadCoding();
+      },
+      // Arriving from the Excerpts page: go to the passage that was clicked.
+      showRequested(id) {
+        const coding = id && this.codings.find((c) => c.id === id);
+        const place = coding && this.wordList().find((w) => w.id === coding.words[0]);
+        if (place) setTimeout(() => this.goToWord(place.seg, place.i), 250);  // after the labels have made room
       },
       async loadCoding() {
         try { this.applyCoding(await api("GET", url + "/coding")); }

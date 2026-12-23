@@ -22,7 +22,7 @@ _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 
 # ------------------------------------------------------------------ REFI-QDA (.qdc)
-def _describe(code: Code) -> str:
+def describe(code: Code) -> str:
     parts = [code.definition] if code.definition else []
     parts += [f"{heading}\n{getattr(code, key)}" for key, heading in HEADINGS.items() if getattr(code, key)]
     return "\n\n".join(parts)
@@ -50,7 +50,7 @@ def to_qdc(book: Codebook) -> bytes:
     def write(parent_el: ET.Element, parent_id: str | None) -> None:
         for c in book.children(parent_id):
             el = ET.SubElement(parent_el, "Code", guid=c.id, name=c.name, isCodable="true", color=book.shown_color(c))
-            description = _describe(c)
+            description = describe(c)
             if description:
                 ET.SubElement(el, "Description").text = description  # must come before the subcodes
             write(el, c.id)
@@ -116,7 +116,7 @@ def read_qdc(data: bytes) -> tuple[list[ImportCode], list[ImportSet]]:
 
 
 # ------------------------------------------------------------------ CSV
-def _safe_cell(value: str) -> str:
+def safe_cell(value: str) -> str:
     """Spreadsheets run cells that start like a formula; a quote mark stops that."""
     return "'" + value if value.startswith(_FORMULA_START) else value
 
@@ -133,7 +133,7 @@ def to_csv(book: Codebook) -> bytes:
     for c, _ in book.tree():
         sets = "; ".join(s.name for s in book.sets if c.id in s.code_ids)
         row = [f" {PATH_SEP} ".join(book.path(c)), book.shown_color(c), *(getattr(c, k) for k in TEXT_FIELDS), sets]
-        w.writerow([_safe_cell(v) for v in row])
+        w.writerow([safe_cell(v) for v in row])
     return buf.getvalue().encode("utf-8-sig")  # BOM so Excel detects UTF-8
 
 

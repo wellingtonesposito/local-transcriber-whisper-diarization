@@ -44,6 +44,7 @@
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3" stroke-linecap="round"/></symbol>
   <symbol id="i-archive" viewBox="0 0 24 24"><path d="M3 4h18v4H3zM5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></symbol>
   <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><path d="M7.5 8.5h.01" stroke-width="3" stroke-linecap="round"/></symbol>
+  <symbol id="i-quote" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"/><path d="M19 10v7"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><circle cx="17" cy="6" r="2.6"/><circle cx="17" cy="18" r="2.6"/><path d="m8.3 10.8 6.4-3.6M8.3 13.2l6.4 3.6"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
 </svg>
@@ -72,6 +73,7 @@
       <a class="nav-item sub{{ ' on' if nav_sub == 'recordings' }}" href="/projects/{{ p.id }}"><svg class="i"><use href="#i-audio"/></svg><span class="t">Recordings</span><span class="count">{{ p.n_files }}</span></a>
       <a class="nav-item sub{{ ' on' if nav_sub == 'transcripts' }}" href="/projects/{{ p.id }}/transcripts"><svg class="i"><use href="#i-doc"/></svg><span class="t">Transcripts</span><span class="count">{{ p.n_done }}</span></a>
       <a class="nav-item sub{{ ' on' if nav_sub == 'codebook' }}" href="/projects/{{ p.id }}/codebook"><svg class="i"><use href="#i-tag"/></svg><span class="t">Codebook</span><span class="count">{{ p.n_codes }}</span></a>
+      <a class="nav-item sub{{ ' on' if nav_sub == 'excerpts' }}" href="/projects/{{ p.id }}/excerpts"><svg class="i"><use href="#i-quote"/></svg><span class="t">Excerpts</span></a>
       <a class="nav-item sub{{ ' on' if nav_sub == 'share' }}" href="/projects/{{ p.id }}/share"><svg class="i"><use href="#i-share"/></svg><span class="t">Sharing</span></a>
       {% endif %}
       {% endfor %}
@@ -80,6 +82,7 @@
       <a class="nav-item sub{{ ' on' if nav_sub == 'recordings' }}" href="/projects/{{ nav_archived_open.id }}"><svg class="i"><use href="#i-audio"/></svg><span class="t">Recordings</span><span class="count">{{ nav_archived_open.n_files }}</span></a>
       <a class="nav-item sub{{ ' on' if nav_sub == 'transcripts' }}" href="/projects/{{ nav_archived_open.id }}/transcripts"><svg class="i"><use href="#i-doc"/></svg><span class="t">Transcripts</span><span class="count">{{ nav_archived_open.n_done }}</span></a>
       <a class="nav-item sub{{ ' on' if nav_sub == 'codebook' }}" href="/projects/{{ nav_archived_open.id }}/codebook"><svg class="i"><use href="#i-tag"/></svg><span class="t">Codebook</span><span class="count">{{ nav_archived_open.n_codes }}</span></a>
+      <a class="nav-item sub{{ ' on' if nav_sub == 'excerpts' }}" href="/projects/{{ nav_archived_open.id }}/excerpts"><svg class="i"><use href="#i-quote"/></svg><span class="t">Excerpts</span></a>
       <a class="nav-item sub{{ ' on' if nav_sub == 'share' }}" href="/projects/{{ nav_archived_open.id }}/share"><svg class="i"><use href="#i-share"/></svg><span class="t">Sharing</span></a>
       {% endif %}
     </nav>

@@ -149,6 +149,26 @@ and drag them to reorder, nest or merge, as in the codebook. The audio plays wit
 Codes stay on their words when you correct the text or change speakers. Removing coded words removes the code with them
 (**Undo** brings both back). Deleting a transcript keeps the quoted passages in a list in the coding view.
 
+### Excerpts and comparisons
+
+Each project has an **Excerpts** page (in the sidebar).
+
+- **Passages** lists what you coded, with the words around each. Ask with **Any of**, **All of** and **None of** (a code
+  includes its subcodes), and say whether codes are together *on the same words* or *in the same speaker turn*. Narrow by
+  set, transcript, speaker or coder. Click a passage to open it in the transcript.
+- **By transcript** and **By speaker** count passages per code. **Codes together** shows how often each pair of codes
+  meets. Click a number to see the passages behind it.
+
+**Exports of coded material:**
+
+| Where | What you get |
+|---|---|
+| **Export** on a transcript in Code mode | Word (the transcript with coded words underlined and numbered, codes and memos beside them), CSV (one row per coded passage) or JSON |
+| **Export** on the Excerpts page, *These passages* | The passages your question finds, as Word (grouped by code), CSV or JSON |
+| **Export** on the Excerpts page, *Whole project* | `.qdpx`, the REFI-QDA project format: codebook, sets, transcripts as plain text, codings and memos, for NVivo, MAXQDA, ATLAS.ti and others. Recordings are not included |
+
+The `.qdpx` file follows the published schema; importing it into other tools has not been tried yet.
+
 ### Sharing a project
 
 A project can be shared with colleagues through a **private** GitHub repository. Sharing needs `git` and GitHub's `gh`

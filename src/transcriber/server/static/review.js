@@ -71,7 +71,10 @@
           try { this.apply(await api("GET", url + "/transcript?version=" + this.version)); }
           catch (e) { toast(e.message); }
           this.loading = false;
-          if (first && this.mode === "code") this.startCoding();
+          if (first && this.mode === "code") {
+            const at = new URLSearchParams(location.search).get("at");  // read before anything rewrites the address
+            this.startCoding().then(() => this.showRequested(at));
+          }
           // Reopening a transcript with a "stopped here" flag takes you back to it.
           // (after a moment, so the speaker strip and resume bar have taken their space first)
           if (first && this.bookmarkRow && this.mode === "revise") setTimeout(() => this.resume(), 250);

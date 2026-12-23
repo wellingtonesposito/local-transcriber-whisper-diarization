@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Excerpts · {{ project.name }} · Transcriber{% endblock %}
+{% block scripts %}<script src="{{ asset('excerpts.js') }}"></script>{% endblock %}
+{% block wrapclass %} wide{% endblock %}
+{% block content %}
+<div x-data="excerpts('{{ project.id }}')" x-init="init()">
+  <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <span>Excerpts</span></div>
+  <div class="head">
+    <div class="grow"><h1>Excerpts</h1><div class="sub">What you coded in {{ project.name }}, side by side.</div></div>
+    <div class="menu" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape="open = false" x-show="d && d.coded">
+      <button type="button" class="btn" aria-haspopup="true" x-bind:aria-expanded="open" x-on:click="open = !open"><svg class="i"><use href="#i-down"/></svg>Export</button>
+      <div class="menu-list" x-show="open" x-cloak x-on:click="open = false">
+        <span class="menu-title" x-show="view === 'passages'">These passages</span>
+        <a x-show="view === 'passages'" x-bind:href="exportUrl('docx')" download>Word (DOCX)</a>
+        <a x-show="view === 'passages'" x-bind:href="exportUrl('csv')" download>Spreadsheet (CSV)</a>
+        <a x-show="view === 'passages'" x-bind:href="exportUrl('json')" download>JSON</a>
+        <span class="menu-title">Whole project</span>
+        <a href="/api/projects/{{ project.id }}/export.qdpx" download>For other tools (.qdpx)</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="card empty" x-show="!d" style="padding: 40px 20px">Loading…</div>
+
+  <div class="card empty" x-show="d && !d.coded" x-cloak style="padding: 40px 20px">
+    <h2 style="margin-bottom:6px">Nothing coded yet</h2>
+    <p style="margin:0 0 16px">Passages you code appear here.</p>
+    <a class="btn primary" href="/projects/{{ project.id }}/transcripts">Go to transcripts</a>
+  </div>
+
+  <div x-show="d && d.coded" x-cloak>
+    <div class="seg-ctl views" role="group" aria-label="View">
+      <template x-for="v in views" x-bind:key="v.key">
+        <button type="button" x-bind:class="{ on: view === v.key }" x-on:click="view = v.key" x-text="v.name"></button>
+      </template>
+    </div>
+
+    <div class="card pad query">
+      <template x-if="view === 'passages'">
+        <div class="asks">
+          <template x-for="g in groups" x-bind:key="g.key">
+            <div class="ask">
+              <span class="askname" x-text="g.name"></span>
+              <template x-for="id in q[g.key]" x-bind:key="id">
+                <button type="button" class="codechip" x-on:click="drop(g.key, id)" x-bind:aria-label="'Remove ' + label(id)">
+                  <span class="cdot" x-bind:style="'background:' + tint(id)"></span><span x-text="label(id)"></span> ×</button>
+              </template>
+              <select class="addcode" x-bind:aria-label="'Add a code to ' + g.name" x-on:change="add(g.key, $event.target.value); $event.target.value = ''">
+                <option value="">Add code…</option>
+                <template x-for="c in (d ? d.codes : [])" x-bind:key="c.id"><option x-bind:value="c.id" x-text="'  '.repeat(c.depth) + c.name"></option></template>
+              </select>
+            </div>
+          </template>
+        </div>
+      </template>
+      <div class="narrow">
+        <label x-show="view === 'together' || (view === 'passages' && (q.all.length || q.none.length))">Together means
+          <select x-model="q.unit"><option value="overlap">on the same words</option><option value="turn">in the same speaker turn</option></select></label>
+        <label x-show="d && d.sets.length">Set
+          <select x-model="q.set"><option value="">All codes</option><template x-for="s in (d ? d.sets : [])" x-bind:key="s.id"><option x-bind:value="s.id" x-text="s.name"></option></template></select></label>
+        <label x-show="d && d.transcripts.length > 1">Transcript
+          <select x-model="q.media"><option value="">All</option><template x-for="t in (d ? d.transcripts : [])" x-bind:key="t.id"><option x-bind:value="t.id" x-text="t.name"></option></template></select></label>
+        <label x-show="d && d.speakers.length > 1">Speaker
+          <select x-model="q.speaker"><option value="">Anyone</option><template x-for="s in (d ? d.speakers : [])" x-bind:key="s"><option x-bind:value="s" x-text="s"></option></template></select></label>
+        <label x-show="d && d.coders.length > 1">Coded by
+          <select x-model="q.coder"><option value="">Anyone</option><template x-for="s in (d ? d.coders : [])" x-bind:key="s"><option x-bind:value="s" x-text="s"></option></template></select></label>
+        <button type="button" class="btn sm ghost" x-show="narrowed" x-on:click="clear()">Clear</button>
+        <label class="tick" x-show="view !== 'passages'"><input type="checkbox" x-model="mainOnly"> Main codes only</label>
+      </div>
+    </div>
+
+    <template x-if="view === 'passages' && d && d.passages">
+      <div>
+        <p class="muted small foundline" role="status" x-text="found"></p>
+        <template x-for="p in d.passages" x-bind:key="p.media_id + p.at">
+          <article class="card pad passage">
+            <div class="pmeta muted small">
+              <span x-text="p.speakers.join(', ')"></span><span x-text="p.media"></span><span class="num" x-text="time(p.start)"></span>
+              <span x-show="p.coders.length" x-text="'Coded by ' + p.coders.join(', ')"></span>
+            </div>
+            <a class="quote" x-bind:href="'/media/' + p.media_id + '?mode=code&at=' + p.at" title="Open in the transcript">
+              <span x-show="p.before">… </span><template x-for="(s, i) in p.pieces" x-bind:key="i"><span><span x-bind:class="{ marked: s.on }" x-bind:style="s.on ? '--c:' + tint(p.codes[0]) : ''" x-text="s.t"></span> </span></template><span x-show="p.after">…</span></a>
+            <div class="chips">
+              <template x-for="id in p.codes" x-bind:key="id"><span class="codechip still"><span class="cdot" x-bind:style="'background:' + tint(id)"></span><span x-text="label(id)"></span></span></template>
+            </div>
+            <template x-for="(m, i) in p.memos" x-bind:key="i"><p class="pmemo"><b x-text="label(m.code_id)"></b> <span x-text="m.memo"></span></p></template>
+          </article>
+        </template>
+      </div>
+    </template>
+
+    <template x-if="(view === 'media' || view === 'speaker') && d && d.table">
+      <div class="card tablewrap">
+        <table class="xtab">
+          <thead><tr><th scope="col">Code</th>
+            <template x-for="c in d.table.columns" x-bind:key="c.key"><th scope="col"><span x-text="c.name"></span></th></template>
+            <th scope="col">Total</th></tr></thead>
+          <tbody>
+            <template x-for="r in tableRows" x-bind:key="r.id">
+              <tr>
+                <th scope="row" x-bind:style="'padding-left:' + (14 + r.depth * 16) + 'px'"><span class="cdot" x-bind:style="'background:' + tint(r.id)"></span><span x-text="name(r.id)"></span></th>
+                <template x-for="(n, i) in r.cells" x-bind:key="i">
+                  <td x-bind:style="heat(n, r.id)"><button type="button" x-show="n" x-on:click="openCell(r.id, d.table.columns[i].key)" x-text="n"
+                      x-bind:aria-label="name(r.id) + ', ' + d.table.columns[i].name + ': ' + n"></button><span class="zero" x-show="!n">·</span></td>
+                </template>
+                <td class="total"><button type="button" x-show="r.total" x-on:click="openCell(r.id, '')" x-text="r.total"></button><span class="zero" x-show="!r.total">·</span></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </template>
+
+    <template x-if="view === 'together' && d && d.matrix">
+      <div>
+        <div class="card empty" x-show="!matrix.codes.length" style="padding: 30px 20px">No coded passages match.</div>
+        <div class="card tablewrap" x-show="matrix.codes.length">
+          <table class="xtab cross">
+            <thead><tr><th scope="col">Code</th>
+              <template x-for="(c, i) in matrix.codes" x-bind:key="c.id"><th scope="col" x-bind:title="label(c.id)" x-text="i + 1"></th></template></tr></thead>
+            <tbody>
+              <template x-for="(a, i) in matrix.codes" x-bind:key="a.id">
+                <tr>
+                  <th scope="row" x-bind:style="'padding-left:' + (14 + a.depth * 16) + 'px'"><span class="num muted" x-text="i + 1"></span> <span class="cdot" x-bind:style="'background:' + tint(a.id)"></span><span x-text="name(a.id)"></span></th>
+                  <template x-for="(n, j) in matrix.cells[i]" x-bind:key="j">
+                    <td x-bind:class="{ own: i === j }" x-bind:style="i === j ? '' : heat(n, a.id)">
+                      <button type="button" x-show="n" x-on:click="openPair(a.id, matrix.codes[j].id)" x-text="n" x-bind:title="label(a.id) + (i === j ? '' : ' + ' + label(matrix.codes[j].id))"></button>
+                      <span class="zero" x-show="n === 0">·</span></td>
+                  </template>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </template>
+  </div>
+</div>
+{% endblock %}
