@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from .. import config
 from ..core.revision import Revision, RevisionError
 from ..exporters import get_exporters, render as render_export
-from . import documents
+from . import documents, sharing
 from .helpers import VIDEO_EXTS, content_disposition, export_options, export_version, fmt_when, safe_filename
 from .summary import transcript_summary
 from .web import Web
@@ -26,6 +26,10 @@ log = logging.getLogger(__name__)
 
 def register(web: Web) -> None:
     app = web.app
+
+    def readonly(pid: str) -> bool:
+        share = web.db.get_project(pid)["share"]
+        return bool(share and share["me"] != share["owner"])
 
     # ---- the document the review page shows -------------------------------------------------
     def document(m: dict, version: str = "revised") -> dict:
@@ -40,11 +44,13 @@ def register(web: Web) -> None:
         return {"media": {"id": m["id"], "filename": m["filename"], "duration": m["duration"],
                           "language": original.language, "engine": original.engine, "model": original.model},
                 "version": version, "speakers": [{"id": s, "name": n} for s, n in rev.speakers.items()], "rows": rows,
-                "bookmark": m["bookmark"], "reviewed": bool(m["reviewed"]), "can_undo": documents.can_undo(m)}
+                "bookmark": m["bookmark"], "reviewed": bool(m["reviewed"]), "can_undo": documents.can_undo(m),
+                "readonly": readonly(m["project_id"])}
 
     def change(mid: str, apply) -> dict:
         """Load the revision, apply one change, save it (keeping the previous state for Undo)."""
         m = web.get_media_or_404(mid)
+        web.require_owner(m["project_id"])
         rev = documents.load_revision(m)
         if rev is None:
             raise HTTPException(404, "No transcript yet")
@@ -187,6 +193,7 @@ def register(web: Web) -> None:
             return RedirectResponse(f"/projects/{m['project_id']}", status_code=303)
         web.db.update_media(mid, opened_at=time.time())  # for "Recent" in the sidebar
         return web.page(request, "review.html", media=m, project=web.get_project_or_404(m["project_id"]),
+                        has_recording=sharing.recording_path(m).exists(), readonly=readonly(m["project_id"]),
                         exporters=get_exporters().values(), is_video=m["ext"] in VIDEO_EXTS, nav_sub="transcripts")
 
     @app.get("/media/{mid}/file")

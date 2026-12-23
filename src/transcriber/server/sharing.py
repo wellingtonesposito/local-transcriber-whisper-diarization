@@ -1,0 +1,398 @@
+"""A study shared through a repository: turning it into records and back, and Get / Send changes.
+
+What travels: the codebook, codings and memos, and the transcripts. What never does: recordings, tokens, the
+database, saved exports and backups.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+import threading
+import time
+from collections import defaultdict
+from pathlib import Path
+
+from .. import config
+from ..core.codebook import CodebookError, clean_color
+from ..core.model import Transcript
+from ..core.render import ExportOptions
+from ..core.revision import Revision
+from ..core.share import FORMAT, codebook_from, codebook_records, dump, is_transcript, merge
+from ..exporters import txt
+from . import documents
+from .db import DB
+from .helpers import MEDIA_EXTS, safe_filename
+from .hub import Clone, ShareError, repo_slug
+
+_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)  # one Get or Send at a time per project
+_CODE_ID = re.compile(r"[0-9a-f-]{1,40}")
+_TEXT = ("definition", "include_when", "exclude_when", "example", "memo", "created_by", "updated_by")
+
+README = """# {name}
+
+A study shared from Transcriber. Open it in the app with **Open a shared project** and enter this repository's name.
+
+It holds transcripts and coding, not recordings. It contains research data: keep the repository private.
+Git keeps history, so removing someone's data means rewriting it and everyone cloning again.
+"""
+GITIGNORE = "".join(f"*{ext}\n" for ext in sorted(MEDIA_EXTS)) + ".DS_Store\n"
+
+
+# ------------------------------------------------------------------ recordings
+def recording_path(m: dict) -> Path:
+    return documents.folder(m) / f"original{m['ext']}"
+
+
+def recording_hash(m: dict) -> str:
+    """The recording's checksum, remembered so large files are only read once."""
+    cache = documents.folder(m) / "recording.json"
+    try:
+        known = json.loads(cache.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        known = {}
+    path = recording_path(m)
+    if not path.exists():
+        return str(known.get("sha256") or "")
+    stamp = [path.stat().st_size, path.stat().st_mtime_ns]
+    if known.get("stamp") != stamp:
+        digest = hashlib.sha256()
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(block)
+        known = {"sha256": digest.hexdigest(), "stamp": stamp}
+        cache.write_text(json.dumps(known), encoding="utf-8")
+    return known["sha256"]
+
+
+# ------------------------------------------------------------------ database -> records
+def _without_marks(revision: dict) -> dict:
+    for x in revision["excerpts"]:
+        for w in x["words"]:
+            w.pop("codes", None)
+    return revision
+
+
+def export(db: DB, project: dict) -> dict:
+    pid = project["id"]
+    records = {"project.json": {"format": FORMAT, "id": pid, "name": project["name"],
+                                "description": project["description"], "owner": project["share"]["owner"]}}
+    records.update(codebook_records(db.load_codebook(pid)))
+    for m in db.list_media(pid):
+        original = documents.folder(m) / documents.ORIGINAL
+        if m["status"] != "done" or not original.exists():
+            continue
+        base = f"transcripts/{m['id']}"
+        records[f"{base}/info.json"] = {"id": m["id"], "filename": m["filename"], "ext": m["ext"],
+                                        "duration": m["duration"], "size": m["size"], "sha256": recording_hash(m)}
+        records[f"{base}/transcript.json"] = json.loads(original.read_text(encoding="utf-8"))
+        records[f"{base}/revision.json"] = _without_marks(documents.load_revision(m).to_dict())
+        for row in db.list_codings(m["id"]):
+            if row["placed"] or row["lost"]:
+                records[f"{base}/codings/{row['id']}.json"] = {
+                    **{k: row[k] for k in ("id", "code_id", "memo", "created_by", "created_at", "updated_by",
+                                           "updated_at", "words", "quote", "speaker")},
+                    "start": row["start_time"], "end": row["end_time"]}
+    return records
+
+
+def _files(records: dict, project: dict) -> dict[str, bytes]:
+    """The repository's contents: the records, plus files for reading on GitHub."""
+    files = {path: dump(record) for path, record in records.items()}
+    files["README.md"] = README.format(name=project["name"]).encode("utf-8")
+    files[".gitignore"] = GITIGNORE.encode("utf-8")
+    for path, revision in records.items():
+        if path.endswith("/revision.json"):
+            base = path.rsplit("/", 1)[0]
+            original = Transcript.from_dict(records[f"{base}/transcript.json"])
+            original.media["filename"] = records[f"{base}/info.json"]["filename"]
+            files[f"{base}/text.txt"] = txt.render(Revision.from_dict(revision).to_transcript(original), None,
+                                                   ExportOptions(merge_turns=True))
+    return files
+
+
+# ------------------------------------------------------------------ records -> database
+def _text(value, limit: int = 4000) -> str:
+    return str(value or "")[:limit]
+
+
+def _number(value) -> float | None:
+    return None if value is None else float(value)
+
+
+def _clean_codebook(records: dict) -> dict:
+    """Coerce code and set records from someone else into what the app would have written itself."""
+    out = {}
+    for path, r in records.items():
+        if path.startswith("codebook/codes/"):
+            code_id = path.rsplit("/", 1)[1][:-5]
+            try:
+                color = clean_color(r.get("color"))
+            except CodebookError:
+                color = None
+            parent = r.get("parent_id")
+            out[path] = {
+                "id": code_id, "name": " ".join(_text(r.get("name"), 100).replace(">", "-").split()) or "Unnamed code",
+                "parent_id": parent if isinstance(parent, str) and _CODE_ID.fullmatch(parent) else None,
+                "color": color, **{k: _text(r.get(k)) for k in _TEXT},
+                "created_at": float(r.get("created_at") or 0), "updated_at": float(r.get("updated_at") or 0),
+                "position": int(r.get("position") or 0)}
+        elif path.startswith("codebook/sets/"):
+            out[path] = {"id": path.rsplit("/", 1)[1][:-5], "name": _text(r.get("name"), 100) or "Unnamed set",
+                         "code_ids": [c for c in r.get("code_ids") or [] if isinstance(c, str)],
+                         "created_by": _text(r.get("created_by"), 60), "created_at": float(r.get("created_at") or 0)}
+        else:
+            out[path] = r
+    return out
+
+
+def apply(db: DB, project: dict, records: dict, mine: dict, known: dict, owner: bool) -> None:
+    """Bring the database and transcript files in line with `records`."""
+    pid = project["id"]
+    records = _clean_codebook(records)
+    meta = records.get("project.json")
+    if meta and not owner:
+        db.update_project(pid, name=_text(meta.get("name"), 120) or project["name"],
+                          description=_text(meta.get("description"), 500))
+    book, folded = codebook_from(records, _clean_codebook(known))
+    with db.editing_codebook(pid) as stored:
+        stored.codes, stored.sets = book.codes, book.sets
+    for old, new in folded.items():
+        db.reassign_codings(pid, old, new)
+
+    for path, info in records.items():
+        if not path.endswith("/info.json") or owner:  # the owner's own files are the source
+            continue
+        mid = path.split("/")[1]
+        base = f"transcripts/{mid}"
+        original, revision = records.get(f"{base}/transcript.json"), records.get(f"{base}/revision.json")
+        ext = str(info.get("ext") or "")
+        if not original or not revision or ext not in MEDIA_EXTS:
+            continue
+        Transcript.from_dict(original), Revision.from_dict(revision)  # reject damaged files before writing
+        m = db.get_media(mid)
+        if m and m["project_id"] != pid:
+            raise ShareError("A file in this shared project is already part of another project here.")
+        filename = safe_filename(_text(info.get("filename"), 200))
+        if not m:
+            db.create_media(mid, pid, filename, ext)
+        db.update_media(mid, filename=filename, duration=_number(info.get("duration")), status="done",
+                        size=int(info.get("size") or 0), summary="")
+        folder = documents.folder(db.get_media(mid))
+        folder.mkdir(parents=True, exist_ok=True)
+        if not recording_path(db.get_media(mid)).exists():
+            (folder / "recording.json").write_text(json.dumps({"sha256": _text(info.get("sha256"), 64)}), encoding="utf-8")
+        (folder / documents.ORIGINAL).write_text(json.dumps(original, ensure_ascii=False), encoding="utf-8")
+        current = folder / documents.REVISION
+        have = _without_marks(Revision.from_dict(json.loads(current.read_text(encoding="utf-8"))).to_dict()) if current.exists() else None
+        if have != _without_marks(Revision.from_dict(revision).to_dict()):
+            current.write_text(json.dumps(revision, ensure_ascii=False), encoding="utf-8")
+            (folder / documents.UNDO).unlink(missing_ok=True)
+
+    for m in db.list_media(pid):
+        if m["status"] == "done":
+            _apply_codings(db, pid, m, records, mine, folded)
+
+
+def _apply_codings(db: DB, pid: str, m: dict, records: dict, mine: dict, folded: dict) -> None:
+    prefix = f"transcripts/{m['id']}/codings/"
+    incoming = {p[len(prefix):-5]: r for p, r in records.items() if p.startswith(prefix)}
+    removed = {p[len(prefix):-5] for p in mine if p.startswith(prefix)} - set(incoming)
+    for cid in removed:
+        db.delete_coding(cid)
+    words_of: dict[str, list[int]] = {}
+    for cid, r in incoming.items():
+        words_of[cid] = [w for w in r.get("words") or [] if isinstance(w, int)]
+        code_id = _text(r.get("code_id"), 40)
+        db.put_coding(cid, pid, m["id"], {
+            "code_id": folded.get(code_id, code_id), "memo": _text(r.get("memo")),
+            "created_by": _text(r.get("created_by"), 60), "created_at": float(r.get("created_at") or 0),
+            "updated_by": _text(r.get("updated_by"), 60), "updated_at": float(r.get("updated_at") or 0),
+            "words": json.dumps(words_of[cid]), "quote": _text(r.get("quote"), 20000),
+            "start_time": _number(r.get("start")), "end_time": _number(r.get("end")),
+            "speaker": _text(r.get("speaker"), 40)})
+
+    rev = documents.load_revision(m)
+    if rev is None:
+        return
+    before = rev.to_dict()
+    words = {w.id: w for x in rev.excerpts for w in x.words}
+    for w in words.values():
+        w.codes = [c for c in w.codes if c not in incoming and c not in removed]
+    lost = []
+    for cid, ids in words_of.items():
+        found = [words[i] for i in ids if i in words]
+        if found:
+            rev.mark(cid, found)
+        else:
+            lost.append(cid)
+    if rev.to_dict() != before:
+        documents.write_revision(m, rev)  # not an undoable step: it came from someone else
+    db.refresh_codings(m["id"], rev.coding_spans())
+    for cid in lost:
+        db.update_coding(cid, placed=0, lost=1)
+
+
+# ------------------------------------------------------------------ Get and Send
+class Study:
+    """One shared project on this computer."""
+
+    def __init__(self, db: DB, hub, project: dict) -> None:
+        self.db, self.hub, self.project = db, hub, project
+        self.state = dict(project["share"])
+        self.clone = Clone(config.data_dir() / "shared" / project["id"], hub, self.state["repo"])
+
+    @property
+    def owner(self) -> bool:
+        return self.state["me"] == self.state["owner"]
+
+    def _remember(self, **changes) -> None:
+        self.state.update(changes)
+        self.db.update_project(self.project["id"], share=self.state)
+        self.project = self.db.get_project(self.project["id"])
+
+    def pending(self) -> dict[str, int]:
+        """What you have changed since the last Get or Send, by kind."""
+        self.clone.ensure()
+        base = _clean_codebook(self.clone.records(self.state.get("last")))
+        mine = export(self.db, self.project)
+        counts = {"codes": 0, "sets": 0, "codings": 0, "transcripts": set()}
+        for path in set(base) | set(mine):
+            if base.get(path) == mine.get(path):
+                continue
+            if "/codings/" in path:
+                counts["codings"] += 1
+            elif path.startswith("codebook/codes/"):
+                counts["codes"] += 1
+            elif path.startswith("codebook/sets/"):
+                counts["sets"] += 1
+            elif is_transcript(path) and self.owner:
+                counts["transcripts"].add(path.split("/")[1])
+        return {**counts, "transcripts": len(counts["transcripts"])}
+
+    def get(self, choices: dict | None = None) -> dict:
+        self.clone.ensure()
+        head = self.clone.fetch()
+        last = self.state.get("last")
+        if head == last:
+            return {"received": 0}
+        base, theirs = _clean_codebook(self.clone.records(last)), _clean_codebook(self.clone.records(head))
+        mine = export(self.db, self.project)
+        merged, clashes = merge(base, mine, theirs, self.owner, choices)
+        if clashes:
+            return {"clashes": self._describe(clashes, mine, theirs)}
+        try:
+            apply(self.db, self.project, merged, mine, {**base, **theirs, **mine}, self.owner)
+        except (KeyError, TypeError, ValueError, AttributeError) as e:
+            raise ShareError(f"The shared data could not be read ({type(e).__name__}).")
+        changed = sum(mine.get(p) != merged.get(p) for p in set(mine) | set(merged) if p != "project.json")
+        self._remember(last=head, synced_at=time.time())
+        return {"received": changed}
+
+    def send(self, note: str = "", choices: dict | None = None) -> dict:
+        for attempt in (1, 2):
+            got = self.get(choices)
+            if "clashes" in got:
+                return got
+            head = self.state.get("last")
+            there = self.clone.records(head)
+            records = export(self.db, self.project)
+            if not self.owner:  # transcripts are the owner's: send back exactly what is there
+                records = {p: r for p, r in records.items()
+                           if not is_transcript(p) and p != "project.json"
+                           and ("/codings/" not in p or f"{p.rsplit('/codings/', 1)[0]}/info.json" in there)}
+                records.update({p: r for p, r in there.items() if is_transcript(p) or p == "project.json"})
+            if records == there:
+                return {**got, "sent": 0}
+            if not self.hub.is_private(self.state["repo"]):
+                raise ShareError("That repository is public, so nothing was sent. Make it private on GitHub first.")
+            message = " ".join(str(note or "").split())[:200] or "Changes from Transcriber"
+            try:
+                commit = self.clone.send(_files(records, self.project), message, self.state["me"], head)
+            except ShareError:
+                if attempt == 2:
+                    raise
+                continue  # someone sent in between: take their changes and try once more
+            sent = sum(there.get(p) != records.get(p) for p in set(there) | set(records))
+            self._remember(last=commit, synced_at=time.time())
+            return {**got, "sent": sent}
+
+    def _describe(self, clashes: list, mine: dict, theirs: dict) -> list:
+        """Clashes in words a person can decide on."""
+        both = {**theirs, **mine}
+
+        def code_name(code_id) -> str:
+            return str((both.get(f"codebook/codes/{code_id}.json") or {}).get("name") or "(top level)")
+
+        labels = {"name": "Name", "parent_id": "Inside", "color": "Color", "definition": "Definition",
+                  "include_when": "Include when", "exclude_when": "Exclude when", "example": "Example",
+                  "memo": "Memo", "code_id": "Code", "description": "Description"}
+        texts = {"name", "definition", "include_when", "exclude_when", "example", "memo", "description"}
+        out = []
+        for c in clashes:
+            path, record = c["path"], c["record"]
+            if "/codings/" in path:
+                title = f"Coded passage “{str(record.get('quote'))[:80]}” ({code_name(record.get('code_id'))})"
+            elif path.startswith("codebook/codes/"):
+                title = f"Code “{record.get('name')}”"
+            else:
+                title = f"Set “{record.get('name')}”"
+            fields = []
+            for key, (mk, tk) in c["fields"].items():
+                show = (lambda v: code_name(v)) if key in ("parent_id", "code_id") else (lambda v: "" if v is None else str(v))
+                fields.append({"name": key, "label": labels.get(key, key), "text": key in texts,
+                               "mine": show(mk), "theirs": show(tk)})
+            out.append({"path": path, "title": title, "removed": c["removed"], "fields": fields})
+        return out
+
+
+# ------------------------------------------------------------------ starting and joining
+def share_project(db: DB, hub, project: dict, name: str) -> dict:
+    name = str(name or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", name) or name in (".", ".."):
+        raise ShareError("Use letters, numbers, dots, dashes or underscores for the repository name.")
+    login = hub.login()
+    repo = hub.create(name)
+    db.update_project(project["id"], share={"repo": repo, "owner": login, "me": login, "last": None})
+    config.save_user_name(config.get_user_name() if config.has_user_name() else login)
+    shutil.rmtree(config.data_dir() / "shared" / project["id"], ignore_errors=True)
+    study = Study(db, hub, db.get_project(project["id"]))
+    study.send("Share the project")
+    return study.state
+
+
+def open_shared(db: DB, hub, address: str) -> str:
+    """Join a study someone shared. Returns the project id."""
+    repo = repo_slug(address)
+    login = hub.login()
+    hub.accept_invitation(repo)
+    if not hub.is_private(repo):
+        raise ShareError("That repository is public. Only private study repositories can be opened.")
+    staging = config.data_dir() / "shared" / "_opening"
+    shutil.rmtree(staging, ignore_errors=True)
+    try:
+        clone = Clone(staging, hub, repo)
+        clone.ensure()
+        meta = clone.records(clone.fetch()).get("project.json")
+        if not meta or meta.get("format") != FORMAT or not re.fullmatch(r"[0-9a-f]{6,40}", str(meta.get("id"))):
+            raise ShareError("That repository does not hold a Transcriber project this version can open.")
+        pid = meta["id"]
+        if db.get_project(pid):
+            raise ShareError("You already have this project.")
+        db.insert_project(pid, _text(meta.get("name"), 120) or "Shared project", _text(meta.get("description"), 500))
+        db.update_project(pid, share={"repo": repo, "owner": _text(meta.get("owner"), 39), "me": login, "last": None})
+        config.project_dir(pid).mkdir(parents=True, exist_ok=True)
+        final = config.data_dir() / "shared" / pid
+        shutil.rmtree(final, ignore_errors=True)
+        staging.rename(final)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    if not config.has_user_name():
+        config.save_user_name(login)
+    try:
+        Study(db, hub, db.get_project(pid)).get()
+    except ShareError:
+        db.delete_project(pid)
+        raise
+    return pid

@@ -28,6 +28,11 @@ def _profile_file() -> Path:
     return data_dir() / "profile.json"
 
 
+def has_user_name() -> bool:
+    """Whether the user has chosen a name (rather than the default account name)."""
+    return _profile_file().exists()
+
+
 def get_user_name() -> str:
     """The name recorded on codes (and later memos), set on the Setup page. Defaults to the account name."""
     try:

@@ -18,7 +18,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT DEFAULT '',
     settings TEXT DEFAULT '{}', created_at REAL NOT NULL,
-    pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0
+    pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, share TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS media (
     id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -73,7 +73,7 @@ CODE_COLUMNS = ("id", "parent_id", "name", "color", "definition", "include_when"
                 "memo", "created_by", "created_at", "updated_by", "updated_at", "position")
 FLAG = "INTEGER NOT NULL DEFAULT 0"
 NEW_COLUMNS = {
-    "projects": (("pinned", FLAG), ("archived", FLAG)),
+    "projects": (("pinned", FLAG), ("archived", FLAG), ("share", "TEXT NOT NULL DEFAULT ''")),
     "codes": (("position", FLAG),),
     "media": (("reviewed", FLAG), ("summary", "TEXT NOT NULL DEFAULT ''"), ("pinned", FLAG),
               ("opened_at", "REAL"), ("bookmark", "INTEGER")),
@@ -139,9 +139,12 @@ class DB:
     # projects ---------------------------------------------------------------------------
     def create_project(self, name: str, description: str = "") -> dict:
         pid = new_id()
+        self.insert_project(pid, name, description)
+        return self.get_project(pid)
+
+    def insert_project(self, pid: str, name: str, description: str = "") -> None:
         self._x("INSERT INTO projects(id,name,description,created_at) VALUES (?,?,?,?)",
                 (pid, name.strip(), description.strip(), time.time()))
-        return self.get_project(pid)
 
     def get_project(self, pid: str) -> dict | None:
         rows = self._q("SELECT * FROM projects WHERE id=?", (pid,))
@@ -158,11 +161,14 @@ class DB:
     @staticmethod
     def _project(r: dict) -> dict:
         r["settings"] = json.loads(r.get("settings") or "{}")
+        r["share"] = json.loads(r.get("share") or "null")  # None, or {repo, owner, me, last, synced_at}
         return r
 
     def update_project(self, pid: str, **fields: Any) -> None:
         if "settings" in fields:
             fields["settings"] = json.dumps(fields["settings"])
+        if "share" in fields:
+            fields["share"] = json.dumps(fields["share"]) if fields["share"] else ""
         cols = ", ".join(f"{k}=?" for k in fields)
         self._x(f"UPDATE projects SET {cols} WHERE id=?", (*fields.values(), pid))
 
@@ -230,6 +236,16 @@ class DB:
     def update_coding(self, cid: str, **fields: Any) -> None:
         cols = ", ".join(f"{k}=?" for k in fields)
         self._x(f"UPDATE codings SET {cols} WHERE id=?", (*fields.values(), cid))
+
+    def put_coding(self, cid: str, pid: str, mid: str, values: dict) -> None:
+        """Add or replace a coding received from a shared project (never one belonging to another file)."""
+        names = list(values)
+        self._x(f"INSERT INTO codings(id,project_id,media_id,{','.join(names)}) VALUES (?,?,?,{','.join('?' * len(names))}) "
+                f"ON CONFLICT(id) DO UPDATE SET {','.join(f'{n}=excluded.{n}' for n in names)}, placed=1, lost=0 "
+                "WHERE codings.media_id=excluded.media_id", (cid, pid, mid, *values.values()))
+
+    def delete_coding(self, cid: str) -> None:
+        self._x("DELETE FROM codings WHERE id=?", (cid,))
 
     def refresh_codings(self, mid: str, spans: dict[str, dict]) -> None:
         """Bring the stored quote, times and word ids up to date after the revised transcript changed."""

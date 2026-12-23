@@ -27,6 +27,12 @@ class Web:
             raise HTTPException(404, "Project not found")
         return p
 
+    def require_owner(self, pid: str) -> None:
+        """In a shared project only its owner changes recordings and transcripts."""
+        share = (self.db.get_project(pid) or {}).get("share")
+        if share and share["me"] != share["owner"]:
+            raise HTTPException(403, f"Only {share['owner']}, who shared this project, can change its transcripts.")
+
     def get_media_or_404(self, mid: str) -> dict:
         m = self.db.get_media(mid)
         if not m:

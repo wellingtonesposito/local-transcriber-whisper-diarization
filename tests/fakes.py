@@ -35,3 +35,43 @@ def make_media(path, seconds=3, video=True):
         cmd += ["-f", "lavfi", "-i", f"color=c=black:s=64x64:d={seconds}", "-shortest"]
     subprocess.run(cmd + [str(path)], check=True)
     return path
+
+
+class FakeHub:
+    """Stands in for GitHub: repositories are local bare folders, shared by everyone in one test."""
+
+    def __init__(self, root, login, state):
+        self.root, self.name, self.state = root, login, state  # state: {"private": {repo: bool}, "people": {repo: []}}
+
+    def status(self):
+        return {"git": True, "gh": True, "login": self.name}
+
+    def login(self):
+        return self.name
+
+    def create(self, name):
+        repo = f"{self.name}/{name}"
+        subprocess.run(["git", "init", "--quiet", "--bare", "-b", "main", self.clone_url(repo)], check=True)
+        self.state["private"][repo] = True
+        return repo
+
+    def is_private(self, repo):
+        return self.state["private"].get(repo, False)
+
+    def web_url(self, repo):
+        return f"https://github.com/{repo}"
+
+    def clone_url(self, repo):
+        return str(self.root / f"{repo}.git")
+
+    def git_options(self):
+        return []
+
+    def add_person(self, repo, username):
+        self.state["people"].setdefault(repo, []).append(username)
+
+    def people(self, repo):
+        return {"people": [repo.split("/")[0]], "invited": self.state["people"].get(repo, [])}
+
+    def accept_invitation(self, repo):
+        pass

@@ -61,6 +61,12 @@ def load_revision(m: dict) -> Revision | None:
     return rev
 
 
+def write_revision(m: dict, rev: Revision) -> None:
+    """Save without an Undo step (for changes received from a shared project)."""
+    _write(folder(m) / REVISION, _dump(rev))
+    (folder(m) / UNDO).unlink(missing_ok=True)
+
+
 def save_revision(m: dict, rev: Revision) -> None:
     f = folder(m) / REVISION
     if f.exists():

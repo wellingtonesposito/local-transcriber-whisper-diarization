@@ -17,9 +17,10 @@ from fastapi.templating import Jinja2Templates
 from .. import __version__, config
 from ..core import audio, device
 from ..exporters import get_exporters
-from . import routes_codes, routes_coding, routes_library, routes_review
+from . import routes_codes, routes_coding, routes_library, routes_review, routes_share
 from .db import DB, new_id
 from .events import EventBus
+from .hub import GitHub, ShareError
 from .helpers import (LANGUAGES, MEDIA_EXTS, MODEL_SIZES, VIDEO_EXTS, clean_settings, export_options, fmt_duration,
                       fmt_hm, fmt_size, safe_filename)
 from .jobs import JobManager
@@ -39,7 +40,7 @@ def asset_url(name: str) -> str:
 
 
 # ------------------------------------------------------------------ app factory
-def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
+def create_app(runner=None, data_path: Path | None = None, hub=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         d = data_path or config.data_dir()
@@ -71,6 +72,8 @@ def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
             if origin and urlparse(origin).netloc != host:  # blocks cross-site form posts / fetches
                 return Response("Cross-origin request blocked", status_code=403)
         return await call_next(request)
+
+    app.state.hub = hub or GitHub()
 
     web = Web(app, templates)
     db, page, nav_ctx = lambda: web.db, web.page, web.nav_ctx
@@ -118,6 +121,7 @@ def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
             app.state.jobs.cancel(m["id"])
         db().delete_project(pid)
         shutil.rmtree(config.project_dir(pid), ignore_errors=True)
+        shutil.rmtree(config.data_dir() / "shared" / pid, ignore_errors=True)  # the local clone only
         return RedirectResponse("/", status_code=303)
 
     @app.get("/setup", response_class=HTMLResponse)
@@ -190,6 +194,7 @@ def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
     async def upload(pid: str, request: Request, filename: str):
         """Raw-body upload (XHR `send(file)`): streamed straight to disk, no multipart temp copy."""
         get_project_or_404(pid)
+        web.require_owner(pid)
         filename = safe_filename(filename)
         ext = Path(filename).suffix.lower()
         if ext not in MEDIA_EXTS:
@@ -229,6 +234,7 @@ def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
     @app.post("/api/projects/{pid}/transcribe")
     async def transcribe_project(pid: str, request: Request):
         p = get_project_or_404(pid)
+        web.require_owner(pid)
         body = await request.json() if request.headers.get("content-length", "0") != "0" else {}
         settings = clean_settings(body.get("settings") or p["settings"])
         ids = body.get("media_ids")
@@ -251,6 +257,7 @@ def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
     @app.delete("/api/media/{mid}")
     def delete_media(mid: str):
         m = get_media_or_404(mid)
+        web.require_owner(m["project_id"])
         app.state.jobs.cancel(mid)
         db().delete_media(mid)
         shutil.rmtree(config.media_dir(m["project_id"], mid), ignore_errors=True)
@@ -289,4 +296,9 @@ def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
     routes_library.register(web)
     routes_codes.register(web)
     routes_coding.register(web)
+    routes_share.register(web)
+
+    @app.exception_handler(ShareError)
+    async def share_error(request: Request, exc: ShareError):
+        return JSONResponse({"detail": str(exc)}, status_code=400)
     return app

@@ -29,6 +29,7 @@ def register(web: Web) -> None:
     @app.patch("/api/media/{mid}")
     async def rename_media(mid: str, request: Request):
         m = web.get_media_or_404(mid)
+        web.require_owner(m["project_id"])
         filename = new_filename(m["filename"], str((await request.json()).get("name") or ""))
         web.db.update_media(mid, filename=filename)  # the stored media file is named "original.*" and stays put
         return {"id": mid, "filename": filename}
@@ -36,6 +37,7 @@ def register(web: Web) -> None:
     @app.delete("/api/media/{mid}/transcript")
     def delete_transcript(mid: str):
         m = web.get_media_or_404(mid)
+        web.require_owner(m["project_id"])
         if web.db.active_job_for_media(mid):
             raise HTTPException(409, "This file is being transcribed. Cancel that first.")
         if documents.load_original(m) is None:
