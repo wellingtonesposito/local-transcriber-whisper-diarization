@@ -139,6 +139,8 @@ The **Revise | Code** switch at the top of a transcript turns on coding, on the 
 layout, with the codes as a palette on the left: tick to show or hide them, click a name to code the selected words,
 and drag them to reorder, nest or merge, as in the codebook. The audio plays with each word highlighted as before; video plays sound only unless you tick **Show picture**.
 
+- **Change a code** from the card on a coded passage (or under an answer in the survey grid). The memo stays, and **Undo**
+  restores the old code.
 - **Select words** to code them: pick a code, search for one, or type a new name (`Parent > Child` makes a subcode).
   Number keys apply the first nine. **Play selection** plays just those words. The audio pauses while you code and
   resumes when you press **Done** (untick *Pause while I code* to keep it playing).
@@ -163,6 +165,12 @@ Codes stay on their words when you correct the text or change speakers. Removing
 
 The imported file itself is not kept; to change something, delete the item and import it again. Attributes are in the
 CSV, Word and JSON exports but not in `.qdpx`.
+
+### Search
+
+**Search** (in the sidebar) finds a word or phrase in every transcript and survey of the project. Matches stay within one
+speaker's turn. Click one to open it there, or tick several and code them together, on the matched words or the whole
+sentence. In each transcript, one **Undo** takes back what that added.
 
 ### Excerpts and comparisons
 
@@ -198,9 +206,19 @@ The `.qdpx` file follows the published schema; importing it into other tools has
 
 ### Sharing a project
 
-A project can be shared with colleagues through a **private** GitHub repository. Sharing needs `git` and GitHub's `gh`
-tool, signed in (`gh auth login`); the Setup page shows whether both are ready. Check first that your ethics approval and
-data agreements allow this study's data to be stored on GitHub.
+A project can be shared three ways. All combine changes the same way and keep transcripts in the hands of whoever
+shared them. Check first that your ethics approval and data agreements allow the one you pick.
+
+| Way | How it works |
+|---|---|
+| **GitHub** | A **private** repository. Needs `git` and GitHub's `gh` tool, signed in (`gh auth login`); Setup shows whether both are ready |
+| **Shared folder** | A new or empty folder on OneDrive, Box, Dropbox or a network drive that your colleagues can also open. **Send changes** and **Get changes** write to it and read from it |
+| **Files** | **Save a file to send** makes a `.transcriber` file; a colleague uses **Open a shared project**, works, saves a file and sends it back, and you use **Get changes from a file**. The file is not encrypted |
+
+With a folder, let it finish syncing before you send or get, and take turns where you can: unlike GitHub it keeps no
+history, so two sends at the same moment can leave duplicate copies (the app reports them).
+
+The rest of this section describes GitHub; the same things are uploaded, or put in the folder or file, the other ways.
 
 - **Share** (on the project) creates the repository. Then add colleagues by GitHub username.
 - **Uploaded:** transcripts (with speaker names), the codebook and sets, coded passages, themes, notes, memos and the

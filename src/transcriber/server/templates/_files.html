@@ -57,5 +57,5 @@
   {% endfor %}
 </div>
 {% else %}
-<div class="card empty" style="margin-top:18px">No recordings yet. Drop files above to get started.</div>
+<div class="card empty" style="margin-top:18px">{{ 'No recordings in this project.' if lent else 'No recordings yet. Drop files above to get started.' }}</div>
 {% endif %}

@@ -228,3 +228,22 @@ class Clone:
                 self._git("reset", "--quiet", "--hard", onto)
             raise
         return self._git("rev-parse", "HEAD").decode().strip()
+
+
+class Repository(Clone):
+    """A shared study on GitHub, as Get and Send see it (a shared folder offers the same)."""
+
+    def private(self) -> bool:
+        return self.hub.is_private(self.repo)
+
+    def audio_names(self) -> set[str]:
+        return self.hub.audio_names(self.repo)
+
+    def audio_upload(self, name: str, path: Path) -> None:
+        self.hub.audio_upload(self.repo, name, path)
+
+    def audio_download(self, name: str, target: Path) -> None:
+        self.hub.audio_download(self.repo, name, target)
+
+    def audio_delete(self, name: str) -> None:
+        self.hub.audio_delete(self.repo, name)

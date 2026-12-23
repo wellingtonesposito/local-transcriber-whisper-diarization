@@ -1,4 +1,4 @@
-"""A study shared through a repository: turning it into records and back, and Get / Send changes.
+"""A study shared through a GitHub repository or a folder: turning it into records and back, and Get / Send changes.
 
 What travels: the codebook, codings and memos, and the transcripts. If the owner turns it on, an audio-only copy of
 each recording travels too, attached to a release so it stays out of git's history and can be removed. What never
@@ -26,8 +26,9 @@ from ..core.share import FORMAT, codebook_from, codebook_records, dump, is_trans
 from ..exporters import txt
 from . import documents
 from .db import DB
+from .folder import Folder
 from .helpers import MEDIA_EXTS, safe_filename
-from .hub import Clone, ShareError, repo_slug
+from .hub import Clone, Repository, ShareError, repo_slug
 from .routes_themes import NOTE_KINDS, PRIVATE, STATUSES
 
 _locks: dict[str, threading.Lock] = defaultdict(threading.Lock)  # one Get or Send at a time per project
@@ -47,6 +48,12 @@ A study shared from Transcriber. Open it in the app with **Open a shared project
 It holds transcripts, coding and themes; if audio is shared, it is attached to the release named "audio". It contains research
 data: keep the repository private. Git keeps history, so removing someone's text means rewriting it and everyone
 cloning again. Audio can be removed by deleting it from the release.
+"""
+FOLDER_README = """# {name}
+
+A study shared from Transcriber through this folder. Open it in the app with **Open a shared project** and choose
+this folder. It holds research data: share the folder only with the people on the study, and let it finish syncing
+before you get or send changes.
 """
 GITIGNORE = "".join(f"*{ext}\n" for ext in sorted(MEDIA_EXTS)) + ".DS_Store\n"
 
@@ -133,10 +140,12 @@ def export(db: DB, project: dict) -> dict:
 
 
 def _files(records: dict, project: dict) -> dict[str, bytes]:
-    """The repository's contents: the records, plus files for reading on GitHub."""
+    """The repository's (or folder's) contents: the records, plus files for reading them directly."""
     files = {path: dump(record) for path, record in records.items()}
-    files["README.md"] = README.format(name=project["name"]).encode("utf-8")
-    files[".gitignore"] = GITIGNORE.encode("utf-8")
+    folder = project["share"].get("kind") == "folder"
+    files["README.md"] = (FOLDER_README if folder else README).format(name=project["name"]).encode("utf-8")
+    if not folder:
+        files[".gitignore"] = GITIGNORE.encode("utf-8")
     for path, revision in records.items():
         if path.endswith("/revision.json"):
             base = path.rsplit("/", 1)[0]
@@ -277,7 +286,7 @@ def apply(db: DB, project: dict, records: dict, mine: dict, known: dict, owner: 
         have = _without_marks(Revision.from_dict(json.loads(current.read_text(encoding="utf-8"))).to_dict()) if current.exists() else None
         if have != _without_marks(Revision.from_dict(revision).to_dict()):
             current.write_text(json.dumps(revision, ensure_ascii=False), encoding="utf-8")
-            (folder / documents.UNDO).unlink(missing_ok=True)
+            documents.forget_undo(db.get_media(mid))
 
     for m in db.list_media(pid):
         if m["status"] == "done":
@@ -323,6 +332,63 @@ def _apply_codings(db: DB, pid: str, m: dict, records: dict, mine: dict, folded:
         db.update_coding(cid, placed=0, lost=1)
 
 
+# ------------------------------------------------------------------ what differs
+def count_changes(base: dict, mine: dict, owner: bool) -> dict[str, int]:
+    counts = {"codes": 0, "sets": 0, "codings": 0, "themes": 0, "notes": 0, "transcripts": set(), "recordings": set()}
+    for path in set(base) | set(mine):
+        if base.get(path) == mine.get(path):
+            continue
+        if "/codings/" in path:
+            counts["codings"] += 1
+        elif path.startswith("codebook/codes/"):
+            counts["codes"] += 1
+        elif path.startswith("codebook/sets/"):
+            counts["sets"] += 1
+        elif path.startswith(("themes/", "notes/")):
+            counts[path.split("/")[0]] += 1
+        elif is_transcript(path) and owner:
+            old, new = dict(base.get(path) or {}), dict(mine.get(path) or {})
+            if old.pop("audio", False) != new.pop("audio", False):
+                counts["recordings"].add(path.split("/")[1])
+            if old != new:
+                counts["transcripts"].add(path.split("/")[1])
+    return {**counts, "transcripts": len(counts["transcripts"]), "recordings": len(counts["recordings"])}
+
+
+def describe(clashes: list, mine: dict, theirs: dict) -> list:
+    """Clashes in words a person can decide on."""
+    both = {**theirs, **mine}
+
+    def code_name(code_id) -> str:
+        return str((both.get(f"codebook/codes/{code_id}.json") or {}).get("name") or "(top level)")
+
+    labels = {"name": "Name", "parent_id": "Inside", "color": "Color", "definition": "Definition",
+              "include_when": "Include when", "exclude_when": "Exclude when", "example": "Example",
+              "memo": "Memo", "code_id": "Code", "description": "Description", "concept": "Central concept",
+              "status": "Status", "text": "Note"}
+    texts = {"name", "definition", "include_when", "exclude_when", "example", "memo", "description", "concept", "text"}
+    out = []
+    for c in clashes:
+        path, record = c["path"], c["record"]
+        if "/codings/" in path:
+            title = f"Coded passage “{str(record.get('quote'))[:80]}” ({code_name(record.get('code_id'))})"
+        elif path.startswith("codebook/codes/"):
+            title = f"Code “{record.get('name')}”"
+        elif path.startswith("themes/"):
+            title = f"Theme “{record.get('name')}”"
+        elif path.startswith("notes/"):
+            title = f"Note “{str(record.get('text'))[:60]}”"
+        else:
+            title = f"Set “{record.get('name')}”"
+        fields = []
+        for key, (mk, tk) in c["fields"].items():
+            show = (lambda v: code_name(v)) if key in ("parent_id", "code_id") else (lambda v: "" if v is None else str(v))
+            fields.append({"name": key, "label": labels.get(key, key), "text": key in texts,
+                           "mine": show(mk), "theirs": show(tk)})
+        out.append({"path": path, "title": title, "removed": c["removed"], "fields": fields})
+    return out
+
+
 # ------------------------------------------------------------------ Get and Send
 class Study:
     """One shared project on this computer."""
@@ -330,7 +396,10 @@ class Study:
     def __init__(self, db: DB, hub, project: dict) -> None:
         self.db, self.hub, self.project = db, hub, project
         self.state = dict(project["share"])
-        self.clone = Clone(config.data_dir() / "shared" / project["id"], hub, self.state["repo"])
+        self.kind = self.state.get("kind") or "github"
+        local = config.data_dir() / "shared" / project["id"]
+        self.remote = (Folder(Path(self.state["path"]), local) if self.kind == "folder"
+                       else Repository(local, hub, self.state["repo"]))
 
     @property
     def owner(self) -> bool:
@@ -344,43 +413,28 @@ class Study:
 
     def pending(self) -> dict[str, int]:
         """What you have changed since the last Get or Send, by kind."""
-        self.clone.ensure()
-        base = _clean_codebook(self.clone.records(self.state.get("last")))
-        mine = export(self.db, self.project)
-        counts = {"codes": 0, "sets": 0, "codings": 0, "themes": 0, "notes": 0, "transcripts": set(), "recordings": set()}
-        for path in set(base) | set(mine):
-            if base.get(path) == mine.get(path):
-                continue
-            if "/codings/" in path:
-                counts["codings"] += 1
-            elif path.startswith("codebook/codes/"):
-                counts["codes"] += 1
-            elif path.startswith("codebook/sets/"):
-                counts["sets"] += 1
-            elif path.startswith(("themes/", "notes/")):
-                counts[path.split("/")[0]] += 1
-            elif is_transcript(path) and self.owner:
-                old, new = dict(base.get(path) or {}), dict(mine.get(path) or {})
-                if old.pop("audio", False) != new.pop("audio", False):
-                    counts["recordings"].add(path.split("/")[1])
-                if old != new:
-                    counts["transcripts"].add(path.split("/")[1])
-        return {**counts, "transcripts": len(counts["transcripts"]), "recordings": len(counts["recordings"])}
+        self.remote.ensure()
+        base = _clean_codebook(self.remote.records(self.state.get("last")))
+        return count_changes(base, export(self.db, self.project), self.owner)
 
     def get(self, choices: dict | None = None) -> dict:
-        self.clone.ensure()
-        head = self.clone.fetch()
+        self.remote.ensure()
+        head = self.remote.fetch()
         last = self.state.get("last")
         if head == last:
             return {"received": 0, **self._fetch_audio(head)}  # anything that failed to download last time
-        base, theirs = _clean_codebook(self.clone.records(last)), _clean_codebook(self.clone.records(head))
+        base, theirs = _clean_codebook(self.remote.records(last)), _clean_codebook(self.remote.records(head))
         newest = (theirs.get("project.json") or {}).get("format")
         if isinstance(newest, int) and newest > FORMAT:
             raise ShareError("This project was sent by a newer version of the app. Update yours first.")
+        if self.kind == "folder" and base:
+            gone = [p for p in set(base) - set(theirs) if not p.startswith("history/")]
+            if "project.json" not in theirs or len(gone) > max(20, len(base) // 2):
+                raise ShareError("Much of the project is missing from the folder. Check that it has finished syncing.")
         mine = export(self.db, self.project)
         merged, clashes = merge(base, mine, theirs, self.owner, choices)
         if clashes:
-            return {"clashes": self._describe(clashes, mine, theirs)}
+            return {"clashes": describe(clashes, mine, theirs)}
         try:
             apply(self.db, self.project, merged, mine, {**base, **theirs, **mine}, self.owner)
         except (KeyError, TypeError, ValueError, AttributeError) as e:
@@ -395,7 +449,7 @@ class Study:
             if "clashes" in got:
                 return got
             head = self.state.get("last")
-            there = self.clone.records(head)
+            there = self.remote.records(head)
             records = export(self.db, self.project)
             if not self.owner:  # transcripts are the owner's: send back exactly what is there
                 records = {p: r for p, r in records.items()
@@ -404,11 +458,11 @@ class Study:
                 records.update({p: r for p, r in there.items() if is_transcript(p) or p == "project.json"})
             if records == there:
                 return {**got, "sent": 0, **self._sync_audio(records)}
-            if not self.hub.is_private(self.state["repo"]):
+            if not self.remote.private():
                 raise ShareError("That repository is public, so nothing was sent. Make it private on GitHub first.")
             message = " ".join(str(note or "").split())[:200] or "Changes from Transcriber"
             try:
-                commit = self.clone.send(_files(records, self.project), message, self.state["me"], head)
+                commit = self.remote.send(_files(records, self.project), message, self.state["me"], head)
             except ShareError:
                 if attempt == 2:
                     raise
@@ -422,11 +476,10 @@ class Study:
         wanted = {p.split("/")[1] for p, r in records.items() if p.endswith("/info.json") and r.get("audio")}
         if not self.owner or not (wanted or self.state.get("attachments")):
             return {}
-        repo = self.state["repo"]
-        if not self.hub.is_private(repo):
+        if not self.remote.private():
             raise ShareError("That repository is public, so nothing was sent. Make it private on GitHub first.")
         self._remember(attachments=True)  # before uploading, so that a half-finished upload can still be removed
-        there = self.hub.audio_names(repo)
+        there = self.remote.audio_names()
         sent = removed = 0
         for mid in sorted(wanted):
             if f"{mid}.m4a" in there:
@@ -437,11 +490,11 @@ class Study:
                     audio.compress(recording_path(m), shared_audio_path(m))
                 except audio.AudioError as e:
                     raise ShareError(str(e))
-            self.hub.audio_upload(repo, f"{mid}.m4a", shared_audio_path(m))
+            self.remote.audio_upload(f"{mid}.m4a", shared_audio_path(m))
             sent += 1
         for name in sorted(there):
             if name.endswith(".m4a") and name[:-4] not in wanted:
-                self.hub.audio_delete(repo, name)
+                self.remote.audio_delete(name)
                 removed += 1
         return {"audio_sent": sent, "audio_removed": removed}
 
@@ -450,7 +503,7 @@ class Study:
         if self.owner:
             return {}
         received = missing = 0
-        for path, info in self.clone.records(commit).items():
+        for path, info in self.remote.records(commit).items():
             if not path.endswith("/info.json") or not info.get("audio"):
                 continue
             mid = path.split("/")[1]
@@ -460,7 +513,7 @@ class Study:
             part = shared_audio_path(m).with_suffix(".download")
             try:
                 part.parent.mkdir(parents=True, exist_ok=True)
-                self.hub.audio_download(self.state["repo"], f"{mid}.m4a", part)
+                self.remote.audio_download(f"{mid}.m4a", part)
                 part.replace(shared_audio_path(m))
                 received += 1
             except ShareError:
@@ -468,39 +521,6 @@ class Study:
             finally:
                 part.unlink(missing_ok=True)
         return {"audio_received": received, "audio_missing": missing} if received or missing else {}
-
-    def _describe(self, clashes: list, mine: dict, theirs: dict) -> list:
-        """Clashes in words a person can decide on."""
-        both = {**theirs, **mine}
-
-        def code_name(code_id) -> str:
-            return str((both.get(f"codebook/codes/{code_id}.json") or {}).get("name") or "(top level)")
-
-        labels = {"name": "Name", "parent_id": "Inside", "color": "Color", "definition": "Definition",
-                  "include_when": "Include when", "exclude_when": "Exclude when", "example": "Example",
-                  "memo": "Memo", "code_id": "Code", "description": "Description", "concept": "Central concept",
-                  "status": "Status", "text": "Note"}
-        texts = {"name", "definition", "include_when", "exclude_when", "example", "memo", "description", "concept", "text"}
-        out = []
-        for c in clashes:
-            path, record = c["path"], c["record"]
-            if "/codings/" in path:
-                title = f"Coded passage “{str(record.get('quote'))[:80]}” ({code_name(record.get('code_id'))})"
-            elif path.startswith("codebook/codes/"):
-                title = f"Code “{record.get('name')}”"
-            elif path.startswith("themes/"):
-                title = f"Theme “{record.get('name')}”"
-            elif path.startswith("notes/"):
-                title = f"Note “{str(record.get('text'))[:60]}”"
-            else:
-                title = f"Set “{record.get('name')}”"
-            fields = []
-            for key, (mk, tk) in c["fields"].items():
-                show = (lambda v: code_name(v)) if key in ("parent_id", "code_id") else (lambda v: "" if v is None else str(v))
-                fields.append({"name": key, "label": labels.get(key, key), "text": key in texts,
-                               "mine": show(mk), "theirs": show(tk)})
-            out.append({"path": path, "title": title, "removed": c["removed"], "fields": fields})
-        return out
 
 
 # ------------------------------------------------------------------ starting and joining
@@ -532,22 +552,70 @@ def open_shared(db: DB, hub, address: str) -> str:
         clone = Clone(staging, hub, repo)
         clone.ensure()
         meta = clone.records(clone.fetch()).get("project.json")
-        if not meta or meta.get("format") not in range(1, FORMAT + 1) or not re.fullmatch(r"[0-9a-f]{6,40}", str(meta.get("id"))):
-            raise ShareError("That repository does not hold a Transcriber project this version can open.")
-        pid = meta["id"]
-        if db.get_project(pid):
-            raise ShareError("You already have this project.")
-        db.insert_project(pid, _text(meta.get("name"), 120) or "Shared project", _text(meta.get("description"), 500))
+        pid = join(db, meta)
         db.update_project(pid, share={"repo": repo, "owner": _text(meta.get("owner"), 39), "me": login, "last": None,
                                       "source": False})
-        config.project_dir(pid).mkdir(parents=True, exist_ok=True)
-        final = config.data_dir() / "shared" / pid
-        shutil.rmtree(final, ignore_errors=True)
-        staging.rename(final)
+        staging.rename(config.data_dir() / "shared" / pid)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     if not config.has_user_name():
         config.save_user_name(login)
+    try:
+        Study(db, hub, db.get_project(pid)).get()
+    except ShareError:
+        db.delete_project(pid)
+        raise
+    return pid
+
+
+def folder_path(text: str) -> Path:
+    """The folder someone typed, refused if using it could mix study data with other things."""
+    raw = str(text or "").strip().strip("'\"")
+    path = Path(raw).expanduser()
+    if not raw or not path.is_absolute():
+        raise ShareError("Enter the folder's full path, for example ~/OneDrive/My study.")
+    path = path.resolve()
+    data = config.data_dir().resolve()
+    if path == Path.home().resolve() or path.parent == path or path == data or data in path.parents or path in data.parents:
+        raise ShareError("Choose a folder of its own for this study.")
+    if not path.parent.is_dir():
+        raise ShareError("The folder that would contain it does not exist.")
+    return path
+
+
+def share_folder(db: DB, hub, project: dict, path: str, with_audio: bool = False) -> None:
+    folder = folder_path(path)
+    if folder.exists() and (not folder.is_dir() or any(not p.name.startswith(".") for p in folder.iterdir())):
+        raise ShareError("Choose a new or empty folder.")
+    folder.mkdir(exist_ok=True)
+    name = config.get_user_name()
+    shutil.rmtree(config.data_dir() / "shared" / project["id"], ignore_errors=True)
+    db.update_project(project["id"], share={"kind": "folder", "path": str(folder), "owner": name, "me": name,
+                                            "last": None, "source": True, "audio": with_audio})
+    Study(db, hub, db.get_project(project["id"])).send()
+
+
+def join(db: DB, meta: dict | None) -> str:
+    """Create the empty project a shared study will be read into."""
+    if not meta or meta.get("format") not in range(1, FORMAT + 1) or not re.fullmatch(r"[0-9a-f]{6,40}", str(meta.get("id"))):
+        raise ShareError("That place does not hold a Transcriber project this version can open.")
+    pid = meta["id"]
+    if db.get_project(pid):
+        raise ShareError("You already have this project.")
+    db.insert_project(pid, _text(meta.get("name"), 120) or "Shared project", _text(meta.get("description"), 500))
+    config.project_dir(pid).mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(config.data_dir() / "shared" / pid, ignore_errors=True)
+    return pid
+
+
+def open_folder(db: DB, hub, path: str) -> str:
+    folder = folder_path(path)
+    if not folder.is_dir():
+        raise ShareError("That folder does not exist on this computer.")
+    meta = Folder(folder, config.data_dir() / "shared" / "_opening").read().get("project.json")
+    pid = join(db, meta)
+    db.update_project(pid, share={"kind": "folder", "path": str(folder), "owner": _text(meta.get("owner"), 60),
+                                  "me": config.get_user_name(), "last": None, "source": False})
     try:
         Study(db, hub, db.get_project(pid)).get()
     except ShareError:

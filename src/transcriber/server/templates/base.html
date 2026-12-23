@@ -73,8 +73,9 @@
       <a class="nav-item{{ ' on' if p.id == nav_active and not nav_sub }}{{ ' parent' if p.id == nav_active and nav_sub }}" href="/projects/{{ p.id }}" title="{{ p.name }}"><svg class="i"><use href="#i-folder"/></svg><span class="t">{{ p.name }}</span></a>
       {% if p.id == nav_active and nav_sub %}
       <a class="nav-item sub{{ ' on' if nav_sub == 'recordings' }}" href="/projects/{{ p.id }}"><svg class="i"><use href="#i-audio"/></svg><span class="t">Recordings</span><span class="count">{{ p.n_files }}</span></a>
-      <a class="nav-item sub{{ ' on' if nav_sub == 'transcripts' }}" href="/projects/{{ p.id }}/transcripts"><svg class="i"><use href="#i-doc"/></svg><span class="t">Transcripts</span><span class="count">{{ p.n_done }}</span></a>
+      <a class="nav-item sub{{ ' on' if nav_sub == 'transcripts' }}" href="/projects/{{ p.id }}/transcripts"><svg class="i"><use href="#i-doc"/></svg><span class="t">Transcripts</span><span class="count">{{ p.n_transcripts }}</span></a>
       <a class="nav-item sub{{ ' on' if nav_sub == 'codebook' }}" href="/projects/{{ p.id }}/codebook"><svg class="i"><use href="#i-tag"/></svg><span class="t">Codebook</span><span class="count">{{ p.n_codes }}</span></a>
+      <a class="nav-item sub{{ ' on' if nav_sub == 'search' }}" href="/projects/{{ p.id }}/search"><svg class="i"><use href="#i-search"/></svg><span class="t">Search</span></a>
       <a class="nav-item sub{{ ' on' if nav_sub == 'excerpts' }}" href="/projects/{{ p.id }}/excerpts"><svg class="i"><use href="#i-quote"/></svg><span class="t">Excerpts</span></a>
       <a class="nav-item sub{{ ' on' if nav_sub == 'themes' }}" href="/projects/{{ p.id }}/themes"><svg class="i"><use href="#i-themes"/></svg><span class="t">Themes</span></a>
       <a class="nav-item sub{{ ' on' if nav_sub == 'journal' }}" href="/projects/{{ p.id }}/journal"><svg class="i"><use href="#i-journal"/></svg><span class="t">Journal</span></a>
@@ -84,8 +85,9 @@
       <a class="nav-item{{ ' on' if nav_page == 'archived' }}{{ ' parent' if nav_archived_open }}" href="/archived"><svg class="i"><use href="#i-archive"/></svg><span class="t">Archived</span><span class="count">{{ nav_archived }}</span></a>
       {% if nav_archived_open %}
       <a class="nav-item sub{{ ' on' if nav_sub == 'recordings' }}" href="/projects/{{ nav_archived_open.id }}"><svg class="i"><use href="#i-audio"/></svg><span class="t">Recordings</span><span class="count">{{ nav_archived_open.n_files }}</span></a>
-      <a class="nav-item sub{{ ' on' if nav_sub == 'transcripts' }}" href="/projects/{{ nav_archived_open.id }}/transcripts"><svg class="i"><use href="#i-doc"/></svg><span class="t">Transcripts</span><span class="count">{{ nav_archived_open.n_done }}</span></a>
+      <a class="nav-item sub{{ ' on' if nav_sub == 'transcripts' }}" href="/projects/{{ nav_archived_open.id }}/transcripts"><svg class="i"><use href="#i-doc"/></svg><span class="t">Transcripts</span><span class="count">{{ nav_archived_open.n_transcripts }}</span></a>
       <a class="nav-item sub{{ ' on' if nav_sub == 'codebook' }}" href="/projects/{{ nav_archived_open.id }}/codebook"><svg class="i"><use href="#i-tag"/></svg><span class="t">Codebook</span><span class="count">{{ nav_archived_open.n_codes }}</span></a>
+      <a class="nav-item sub{{ ' on' if nav_sub == 'search' }}" href="/projects/{{ nav_archived_open.id }}/search"><svg class="i"><use href="#i-search"/></svg><span class="t">Search</span></a>
       <a class="nav-item sub{{ ' on' if nav_sub == 'excerpts' }}" href="/projects/{{ nav_archived_open.id }}/excerpts"><svg class="i"><use href="#i-quote"/></svg><span class="t">Excerpts</span></a>
       <a class="nav-item sub{{ ' on' if nav_sub == 'themes' }}" href="/projects/{{ nav_archived_open.id }}/themes"><svg class="i"><use href="#i-themes"/></svg><span class="t">Themes</span></a>
       <a class="nav-item sub{{ ' on' if nav_sub == 'journal' }}" href="/projects/{{ nav_archived_open.id }}/journal"><svg class="i"><use href="#i-journal"/></svg><span class="t">Journal</span></a>

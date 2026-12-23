@@ -2,7 +2,7 @@
 {% from "_row_actions.html" import pin_button %}
 {% block title %}Projects · Transcriber{% endblock %}
 {% block content %}
-<div x-data="{ open: false, joining: false, repo: '', busy: false }" x-on:keydown.escape.window="open = false; joining = false">
+<div x-data="{ open: false, joining: false, how: 'github', repo: '', busy: false }" x-on:keydown.escape.window="open = false; joining = false">
   <div class="head">
     <div class="grow"><h1>Projects</h1><div class="sub">Each project holds the recordings for one study.</div></div>
     <button class="btn" x-on:click="joining = true; setTimeout(() => $refs.repo.focus(), 40)"><svg class="i"><use href="#i-share"/></svg>Open a shared project</button>
@@ -34,9 +34,16 @@
   </div>
 
   <div class="scrim" x-show="joining" x-cloak x-on:click.self="joining = false" role="dialog" aria-modal="true" aria-labelledby="join-title">
-    <form class="modal small" x-on:submit.prevent="busy = true; $store.app.openShared(repo).finally(() => busy = false)">
+    <form class="modal small" x-on:submit.prevent="busy = true; (how === 'file' ? $store.app.openFile($refs.share.files[0]) : $store.app.openShared(how === 'folder' ? { path: repo } : { repo })).finally(() => busy = false)">
       <h2 id="join-title">Open a shared project</h2>
-      <label class="field" style="margin-top:14px">Repository <input type="text" x-model="repo" x-ref="repo" required maxlength="200" placeholder="owner/name or its GitHub address"></label>
+      <div class="seg-ctl methods" role="group" aria-label="How it was shared">
+        <button type="button" x-bind:class="{ on: how === 'github' }" x-on:click="how = 'github'; repo = ''">GitHub</button>
+        <button type="button" x-bind:class="{ on: how === 'folder' }" x-on:click="how = 'folder'; repo = ''">Shared folder</button>
+        <button type="button" x-bind:class="{ on: how === 'file' }" x-on:click="how = 'file'">File</button>
+      </div>
+      <label class="field" x-show="how !== 'file'"><span x-text="how === 'folder' ? 'Folder' : 'Repository'">Repository</span>
+        <input type="text" x-model="repo" x-ref="repo" x-bind:required="how !== 'file'" maxlength="500" x-bind:placeholder="how === 'folder' ? 'Its full path on this computer' : 'owner/name or its GitHub address'"></label>
+      <label class="field" x-show="how === 'file'">The file you were sent <input type="file" x-ref="share" accept=".transcriber" x-bind:required="how === 'file'"></label>
       <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px">
         <button type="button" class="btn" x-on:click="joining = false">Cancel</button>
         <button class="btn primary" x-bind:disabled="busy" x-text="busy ? 'Opening…' : 'Open'">Open</button>

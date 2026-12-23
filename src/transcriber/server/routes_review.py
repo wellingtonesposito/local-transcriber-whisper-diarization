@@ -124,6 +124,14 @@ def register(web: Web) -> None:
         m = web.get_media_or_404(mid)
         if not documents.undo(m):
             raise HTTPException(409, "Nothing to undo")
+        earlier = documents.recoded(m)  # the last change may have been "change code"
+        if earlier:
+            known = {c.id for c in web.db.load_codebook(m["project_id"]).codes}
+            now = {row["id"]: row["code_id"] for row in web.db.list_codings(mid)}
+            for cid, code_id in earlier.items():
+                if cid in now and code_id in known:
+                    web.db.update_coding(cid, code_id=code_id, updated_by=config.get_user_name(), updated_at=time.time())
+            documents.set_recoded(m, {cid: now[cid] for cid in earlier if cid in now})  # so Undo again redoes it
         web.db.refresh_codings(mid, documents.load_revision(m).coding_spans())
         if web.db.list_codings(mid):  # worth noting only where there is coding it could have touched
             web.db.log(m["project_id"], config.get_user_name(), "undo", media=mid)

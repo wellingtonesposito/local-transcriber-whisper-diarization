@@ -72,8 +72,9 @@
           catch (e) { toast(e.message); }
           this.loading = false;
           if (first && this.mode === "code") {
-            const at = new URLSearchParams(location.search).get("at");  // read before anything rewrites the address
-            this.startCoding().then(() => this.showRequested(at));
+            const q = new URLSearchParams(location.search);  // read before anything rewrites the address
+            const at = q.get("at"), word = q.get("w");
+            this.startCoding().then(() => this.showRequested(at, word));
           }
           // Reopening a transcript with a "stopped here" flag takes you back to it.
           // (after a moment, so the speaker strip and resume bar have taken their space first)

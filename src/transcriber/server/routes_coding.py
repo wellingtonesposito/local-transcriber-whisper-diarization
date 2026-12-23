@@ -1,6 +1,8 @@
 """Coding a transcript: putting codes on words of the revised copy, and taking them off."""
 from __future__ import annotations
 
+import time
+
 from fastapi import HTTPException, Request
 
 from .. import config
@@ -97,12 +99,17 @@ def register(web: Web) -> None:
         changes: dict = {}
         if "memo" in b:
             changes["memo"] = str(b["memo"] or "").strip()[:4000]
-        if "code_id" in b:
+        if "code_id" in b and str(b["code_id"]) != before["code_id"]:
             code_in_project(m, str(b["code_id"]))
+            if any(r["id"] != cid and r["placed"] and r["code_id"] == b["code_id"] and r["words"] == before["words"]
+                   for r in web.db.list_codings(mid)):
+                raise HTTPException(400, "Those words already have that code.")
             changes["code_id"] = str(b["code_id"])
+            _, rev = revision_of(mid)
+            documents.save_revision(m, rev, {cid: before["code_id"]})  # nothing on the words changes; Undo still can
         if changes:
-            web.db.update_coding(cid, updated_by=config.get_user_name(), **changes)
-        if changes.get("code_id") not in (None, before["code_id"]):
+            web.db.update_coding(cid, updated_by=config.get_user_name(), updated_at=time.time(), **changes)
+        if "code_id" in changes:
             log(m, "recoded", old=name_of(m, before["code_id"]), new=name_of(m, changes["code_id"]), coding=cid)
         return document(m)
 

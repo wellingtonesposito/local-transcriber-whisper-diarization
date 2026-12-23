@@ -21,7 +21,9 @@
           this.loading = false;
           const at = new URLSearchParams(location.search).get("at");  // arriving from the Excerpts page
           const coding = at && this.codings.find((c) => c.id === at);
-          const row = coding && this.rows.find((r) => r.words.some((w) => w.id === coding.words[0]));
+          const asked = new URLSearchParams(location.search).get("w");  // or a word, from the Search page
+          const word = coding ? coding.words[0] : asked ? Number(asked) : null;
+          const row = word === null ? null : this.rows.find((r) => r.words.some((w) => w.id === word));
           if (row || this.rows.length) this.current = (row || this.rows[0]).id;
           if (row) this.$nextTick(() => this.focusRow());
           document.addEventListener("selectionchange", () => this.noteSelection());
@@ -100,6 +102,7 @@
         },
         remove(id) { return this.change("DELETE", "/codings/" + id); },
         saveMemo(id, memo) { return this.change("PATCH", "/codings/" + id, { memo }); },
+        recode(id, codeId) { if (codeId) return this.change("PATCH", "/codings/" + id, { code_id: codeId }); },
         async change(method, path, body) {
           try { this.apply(await api(method, url + path, body)); }
           catch (e) { toast(e.message); }

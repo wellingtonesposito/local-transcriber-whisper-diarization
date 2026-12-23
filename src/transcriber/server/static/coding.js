@@ -69,10 +69,11 @@
         Alpine.store("exp").version = "revised";  // codes go on the revised copy
         return this.loadCoding();
       },
-      // Arriving from the Excerpts page: go to the passage that was clicked.
-      showRequested(id) {
+      // Arriving from the Excerpts or Search page: go to the passage or word that was clicked.
+      showRequested(id, wordId) {
         const coding = id && this.codings.find((c) => c.id === id);
-        const place = coding && this.wordList().find((w) => w.id === coding.words[0]);
+        const first = coding ? coding.words[0] : wordId ? Number(wordId) : null;
+        const place = first === null ? null : this.wordList().find((w) => w.id === first);
         if (place) setTimeout(() => this.goToWord(place.seg, place.i), 250);  // after the labels have made room
       },
       async loadCoding() {
@@ -244,6 +245,13 @@
         if (value.trim() === c.memo) return;
         try { this.applyCoding(await api("PATCH", url + "/codings/" + c.id, { memo: value })); }
         catch (e) { toast(e.message); }
+      },
+      async recode(c, codeId) {
+        if (!codeId) return;
+        try {
+          this.applyCoding(await api("PATCH", url + "/codings/" + c.id, { code_id: codeId }));
+          toast("Code changed. Undo brings the old one back.");
+        } catch (e) { toast(e.message); }
       },
       async removeCoding(c) {
         try {

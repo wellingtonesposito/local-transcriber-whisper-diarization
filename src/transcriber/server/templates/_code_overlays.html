@@ -26,7 +26,13 @@
         <div class="name"><span class="cdot" x-bind:style="'background:' + tint(c.code_id)"></span><span x-text="label(c.code_id)"></span></div>
         <div class="muted small" x-text="'Coded by ' + c.by"></div>
         <textarea rows="2" maxlength="4000" placeholder="Memo" aria-label="Memo" x-bind:value="c.memo" x-on:change="saveMemo(c, $event.target.value)"></textarea>
-        <button type="button" class="btn sm ghost danger" x-on:click="removeCoding(c)">Remove code</button>
+        <div class="cardacts">
+          <select aria-label="Change code" x-on:change="recode(c, $event.target.value); $event.target.value = ''">
+            <option value="">Change code…</option>
+            <template x-for="o in codes.filter((x) => x.id !== c.code_id)" x-bind:key="o.id"><option x-bind:value="o.id" x-text="'  '.repeat(o.depth) + o.name"></option></template>
+          </select>
+          <button type="button" class="btn sm ghost danger" x-on:click="removeCoding(c)">Remove code</button>
+        </div>
       </div>
     </template>
   </div>

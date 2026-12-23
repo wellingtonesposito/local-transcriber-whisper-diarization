@@ -307,6 +307,7 @@ def register(web: Web) -> None:
             "code_merged": "merged the code {old} into {new}", "codes_imported": "brought in {count} codes",
             "coded": "coded {what} in {where} as {code}", "recoded": "changed {what} in {where} from {old} to {new}",
             "uncoded": "removed the code {code} from a passage in {where}", "undo": "undid the last change in {where}",
+            "coded_search": "coded {count} search results in {where} as {code}",
             "theme_added": "started the theme {theme}", "theme_renamed": "renamed the theme {old} to {new}",
             "theme_deleted": "deleted the theme {theme}", "theme_status": "marked the theme {theme} as {status}",
             "theme_concept": "rewrote the central concept of {theme}",

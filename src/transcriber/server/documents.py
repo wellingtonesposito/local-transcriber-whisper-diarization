@@ -18,6 +18,7 @@ from ..exporters import txt
 from .db import DB
 
 ORIGINAL, REVISION, UNDO, OLD_EDITS = "transcript.json", "revision.json", "revision.undo.json", "edits.json"
+RECODED = "revision.undo.codes.json"  # for Undo of "change code": the words don't change, only which code they have
 
 
 def folder(m: dict) -> Path:
@@ -70,10 +71,31 @@ def load_revision(m: dict) -> Revision | None:
 def write_revision(m: dict, rev: Revision) -> None:
     """Save without an Undo step (for changes received from a shared project)."""
     _write(folder(m) / REVISION, _dump(rev))
-    (folder(m) / UNDO).unlink(missing_ok=True)
+    forget_undo(m)
 
 
-def save_revision(m: dict, rev: Revision) -> None:
+def forget_undo(m: dict) -> None:
+    for name in (UNDO, RECODED):
+        (folder(m) / name).unlink(missing_ok=True)
+
+
+def recoded(m: dict) -> dict[str, str]:
+    """Codes to give back when the last change is undone: coding id -> code id."""
+    try:
+        return json.loads((folder(m) / RECODED).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def set_recoded(m: dict, codes: dict[str, str]) -> None:
+    if codes:
+        _write(folder(m) / RECODED, json.dumps(codes))
+    else:
+        (folder(m) / RECODED).unlink(missing_ok=True)
+
+
+def save_revision(m: dict, rev: Revision, codes_before: dict[str, str] | None = None) -> None:
+    set_recoded(m, codes_before or {})
     f = folder(m) / REVISION
     if f.exists():
         _write(folder(m) / UNDO, f.read_text(encoding="utf-8"))
@@ -120,13 +142,13 @@ def set_aside_revision(m: dict) -> None:
     for name in (REVISION, OLD_EDITS):
         if (d / name).exists():
             (d / name).replace(d / name.replace(".json", ".replaced.json"))
-    (d / UNDO).unlink(missing_ok=True)
+    forget_undo(m)
 
 
 def delete_transcript(m: dict) -> None:
     """Remove the transcript and everything derived from it; keep the recording and saved text copies."""
     d = folder(m)
-    for name in (ORIGINAL, REVISION, UNDO, OLD_EDITS, "revision.replaced.json", "edits.replaced.json"):
+    for name in (ORIGINAL, REVISION, UNDO, RECODED, OLD_EDITS, "revision.replaced.json", "edits.replaced.json"):
         (d / name).unlink(missing_ok=True)
     for ckpt in (d / "checkpoints").glob("*.json"):  # otherwise a re-run would just reuse the old result
         ckpt.unlink()

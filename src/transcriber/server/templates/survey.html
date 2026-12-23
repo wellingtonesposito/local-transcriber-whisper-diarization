@@ -49,7 +49,13 @@
               </template>
             </div>
             <template x-for="c in codingsOf(r).filter((x) => x.id === memoFor)" x-bind:key="c.id">
-              <textarea rows="2" class="answermemo" x-bind:value="c.memo" x-bind:aria-label="'Memo on ' + label(c.code_id)" placeholder="Memo" x-on:click.stop x-on:change="saveMemo(c.id, $event.target.value)"></textarea>
+              <div class="answeredit" x-on:click.stop>
+                <textarea rows="2" class="answermemo" x-bind:value="c.memo" x-bind:aria-label="'Memo on ' + label(c.code_id)" placeholder="Memo" x-on:change="saveMemo(c.id, $event.target.value)"></textarea>
+                <select aria-label="Change code" x-on:change="recode(c.id, $event.target.value); $event.target.value = ''">
+                  <option value="">Change code…</option>
+                  <template x-for="o in codes.filter((x) => x.id !== c.code_id)" x-bind:key="o.id"><option x-bind:value="o.id" x-text="'  '.repeat(o.depth) + o.name"></option></template>
+                </select>
+              </div>
             </template>
           </div>
         </div>

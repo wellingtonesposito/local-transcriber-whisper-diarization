@@ -174,3 +174,12 @@ def test_importing_and_coding_a_survey(client):
     assert "What%20helped%2C%20e.g.%20tools%3F%20coded.csv" in r.headers["content-disposition"]
     assert client.get(f"/api/projects/{pid}/export.qdpx").status_code == 200
     assert client.delete(f"/api/media/{helped}").status_code == 200
+
+
+def test_imports_are_not_counted_as_recordings(client):
+    pid = new_project(client)
+    load(client, pid, "transcript", "n.txt", b"Ana: Hello.", apply="true")
+    home = client.get("/").text
+    assert "No recordings yet" in home and "1 of 0" not in home
+    (p,) = client.app.state.db.list_projects()
+    assert (p["n_files"], p["n_done"], p["n_transcripts"]) == (0, 0, 1)

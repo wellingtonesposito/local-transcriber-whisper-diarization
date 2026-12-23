@@ -17,7 +17,7 @@ from fastapi.templating import Jinja2Templates
 from .. import __version__, config
 from ..core import audio, device
 from ..exporters import get_exporters
-from . import routes_codes, routes_coding, routes_excerpts, routes_imports, routes_library, routes_review, routes_share, routes_themes
+from . import routes_codes, routes_coding, routes_excerpts, routes_imports, routes_library, routes_review, routes_search, routes_share, routes_themes
 from .db import DB, new_id
 from .events import EventBus
 from .hub import GitHub, ShareError
@@ -300,6 +300,7 @@ def create_app(runner=None, data_path: Path | None = None, hub=None) -> FastAPI:
     routes_excerpts.register(web)
     routes_imports.register(web)
     routes_themes.register(web)
+    routes_search.register(web)
 
     @app.exception_handler(ShareError)
     async def share_error(request: Request, exc: ShareError):

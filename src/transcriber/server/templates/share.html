@@ -4,19 +4,23 @@
 {% block content %}
 <div x-data="share('{{ project.id }}')" x-init="load()" x-on:keydown.escape.window="clashes = null">
   <div class="crumbs"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <span>Sharing</span></div>
-  <div class="head"><div class="grow"><h1>Sharing</h1><div class="sub">Work on {{ project.name }} with colleagues through a private GitHub repository.</div></div></div>
+  <div class="head"><div class="grow"><h1>Sharing</h1><div class="sub">Work on {{ project.name }} with colleagues.</div></div></div>
 
-  <div class="card empty" x-show="!s" style="padding: 40px 20px">Checking GitHub…</div>
+  <div class="card empty" x-show="!s" style="padding: 40px 20px">Loading…</div>
 
   <template x-if="s && !s.shared">
     <div class="card pad">
-      <div class="notice" x-show="!s.tools.login" style="margin-top:0">
-        <span x-text="!s.tools.git || !s.tools.gh ? 'Sharing needs the git and gh tools.' : 'You are not signed in to GitHub.'"></span>
+      <div class="seg-ctl methods" role="group" aria-label="How to share">
+        <template x-for="m in methods" x-bind:key="m.key"><button type="button" x-bind:class="{ on: method === m.key }" x-on:click="method = m.key; allowed = false" x-text="m.name"></button></template>
+      </div>
+      <p class="muted small" x-text="methods.find((m) => m.key === method).about"></p>
+      <div class="notice" x-show="method === 'github' && !s.tools.login">
+        <span x-text="!s.tools.git || !s.tools.gh ? 'This needs the git and gh tools.' : 'You are not signed in to GitHub.'"></span>
         <a href="/setup">See Setup</a>
       </div>
       <div class="twocol">
         <div>
-          <h2>Uploaded</h2>
+          <h2>Shared</h2>
           <ul class="plain"><li>Transcripts, including speaker names</li><li>Codebook and sets</li><li>Coded passages, themes, notes and history</li><li x-show="audio">Audio of each recording</li></ul>
         </div>
         <div>
@@ -25,12 +29,19 @@
         </div>
       </div>
       <form x-on:submit.prevent="start()" class="shareform">
-        <label class="field">Repository name <input type="text" maxlength="100" required x-model="name"></label>
+        <label class="field" x-show="method === 'github'">Repository name <input type="text" maxlength="100" x-model="name" x-bind:required="method === 'github'"></label>
+        <div x-show="method === 'folder'">
+          <label class="field">Folder <input type="text" x-model="path" placeholder="A new or empty folder, such as ~/OneDrive/My study" x-bind:required="method === 'folder'"></label>
+          <div class="folders" x-show="s.folders.length">
+            <template x-for="f in s.folders" x-bind:key="f"><button type="button" class="codechip" x-on:click="path = f + '/' + s.folder_name" x-text="short(f)" x-bind:title="f"></button></template>
+          </div>
+        </div>
         <label class="tick"><input type="checkbox" x-model="audio"> Include the audio of each recording</label>
         <p class="muted small" x-show="audio">Voices identify people. Check that consent and ethics approval cover it.</p>
-        <label class="tick"><input type="checkbox" x-model="allowed"> This study’s data may be stored on GitHub</label>
-        <p class="muted small">GitHub keeps the history of what you send, including text you later remove.</p>
-        <div><button class="btn primary" x-bind:disabled="!allowed || !name || !s.tools.login || busy" x-text="busy ? 'Creating…' : 'Create private repository'">Create private repository</button></div>
+        <label class="tick"><input type="checkbox" x-model="allowed"> <span x-text="consent">This study’s data may be shared this way</span></label>
+        <p class="muted small" x-show="method === 'github'">GitHub keeps the history of what you send, including text you later remove.</p>
+        <p class="muted small" x-show="method === 'file'">The files are not encrypted. Send them only by a route approved for this data.</p>
+        <div><button class="btn primary" x-bind:disabled="!canStart || busy" x-text="busy ? 'Working…' : startLabel">Start sharing</button></div>
       </form>
     </div>
   </template>
@@ -38,7 +49,9 @@
   <template x-if="s && s.shared">
     <div>
       <div class="sharehead">
-        <a x-bind:href="s.url" target="_blank" rel="noopener" x-text="s.repo"></a>
+        <template x-if="s.kind === 'github'"><a x-bind:href="s.url" target="_blank" rel="noopener" x-text="s.repo"></a></template>
+        <span x-show="s.kind === 'folder'" class="path" x-text="s.path"></span>
+        <span x-show="s.kind === 'file'">Shared by sending files</span>
         <span class="pill done" x-show="s.private === true">Private</span>
         <span class="pill failed" x-show="s.private === false">Public: nothing will be sent</span>
         <span class="muted small" x-show="!s.is_owner" x-text="'Shared by ' + s.owner"></span>
@@ -51,22 +64,36 @@
           <p x-text="pendingText"></p>
           <label class="tick audiotick" x-show="s.is_owner"><input type="checkbox" x-bind:checked="s.audio" x-bind:disabled="busy" x-on:change="setAudio($event)"> Include audio</label>
           <label class="tick audiotick"><input type="checkbox" x-bind:checked="s.journal" x-bind:disabled="busy" x-on:change="setJournal($event)"> Include my journal</label>
-          <form x-on:submit.prevent="send()">
-            <input type="text" maxlength="200" x-model="note" placeholder="Note (optional)" aria-label="Note about your changes">
-            <div class="rowbtns">
-              <button class="btn primary" x-bind:disabled="busy">Send changes</button>
-              <button type="button" class="btn" x-bind:disabled="busy" x-on:click="get()">Get changes</button>
+
+          <template x-if="s.kind !== 'file'">
+            <form x-on:submit.prevent="send()">
+              <input type="text" maxlength="200" x-show="s.kind === 'github'" x-model="note" placeholder="Note (optional)" aria-label="Note about your changes">
+              <div class="rowbtns">
+                <button class="btn primary" x-bind:disabled="busy">Send changes</button>
+                <button type="button" class="btn" x-bind:disabled="busy" x-on:click="get()">Get changes</button>
+              </div>
+              <p class="muted small" x-show="s.synced_at" x-text="'Last synced ' + when(s.synced_at)"></p>
+            </form>
+          </template>
+
+          <template x-if="s.kind === 'file'">
+            <div>
+              <div class="rowbtns">
+                <button type="button" class="btn primary" x-bind:disabled="busy" x-on:click="saveFile()"><svg class="i"><use href="#i-down"/></svg>Save a file to send</button>
+                <label class="btn"><svg class="i"><use href="#i-up"/></svg>Get changes from a file<input type="file" hidden accept=".transcriber" x-on:change="takeIn($event)"></label>
+              </div>
+              <p class="muted small" x-show="s.saved_at" x-text="'Last saved ' + when(s.saved_at)"></p>
+              <p class="muted small" x-show="s.received_at" x-text="'Last taken in ' + when(s.received_at)"></p>
             </div>
-          </form>
-          <p class="muted small" x-show="s.synced_at" x-text="'Last synced ' + when(s.synced_at)"></p>
-          <p class="muted small" x-show="busy" role="status">Talking to GitHub…</p>
+          </template>
+          <p class="muted small" x-show="busy" role="status">Working…</p>
         </section>
 
-        <section class="card pad" aria-label="People" x-show="s.is_owner">
+        <section class="card pad" aria-label="People" x-show="s.kind === 'github' && s.is_owner">
           <h2>People</h2>
           <ul class="people">
-            <template x-for="p in s.people" x-bind:key="p"><li><span x-text="p"></span><span class="muted small" x-text="p === s.owner ? 'owner' : 'can code'"></span></li></template>
-            <template x-for="p in s.invited" x-bind:key="p"><li><span x-text="p"></span><span class="muted small">invited</span></li></template>
+            <template x-for="p in (s.people || [])" x-bind:key="p"><li><span x-text="p"></span><span class="muted small" x-text="p === s.owner ? 'owner' : 'can code'"></span></li></template>
+            <template x-for="p in (s.invited || [])" x-bind:key="p"><li><span x-text="p"></span><span class="muted small">invited</span></li></template>
           </ul>
           <form class="rowbtns" x-on:submit.prevent="add()">
             <input type="text" maxlength="40" x-model="username" placeholder="GitHub username" aria-label="GitHub username">

@@ -110,9 +110,18 @@
           return r.pinned;
         } catch (e) { toast(e.message); return !pinned; }
       },
-      async openShared(repo) {
-        try { window.location.href = "/projects/" + (await api("POST", "/api/shared/open", { repo })).project_id; }
+      async openShared(where) {
+        try { window.location.href = "/projects/" + (await api("POST", "/api/shared/open", where)).project_id; }
         catch (e) { toast(e.message); }
+      },
+      async openFile(file) {
+        if (!file) return;
+        try {
+          const r = await fetch("/api/shared/open-file", { method: "POST", body: file });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "The file could not be opened.");
+          window.location.href = "/projects/" + d.project_id;
+        } catch (e) { toast(e.message); }
       },
       async setArchived(pid, archived) {
         try {

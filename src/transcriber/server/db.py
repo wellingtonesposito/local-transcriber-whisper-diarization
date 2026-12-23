@@ -172,7 +172,8 @@ class DB:
 
     def list_projects(self) -> list[dict]:
         rows = self._q("""SELECT p.*, (SELECT COUNT(*) FROM media m WHERE m.project_id=p.id AND m.kind='') AS n_files,
-                          (SELECT COUNT(*) FROM media m WHERE m.project_id=p.id AND m.status='done') AS n_done,
+                          (SELECT COUNT(*) FROM media m WHERE m.project_id=p.id AND m.status='done' AND m.kind='') AS n_done,
+                          (SELECT COUNT(*) FROM media m WHERE m.project_id=p.id AND m.status='done') AS n_transcripts,
                           (SELECT COALESCE(SUM(duration), 0) FROM media m WHERE m.project_id=p.id) AS total_duration,
                           (SELECT COUNT(*) FROM codes c WHERE c.project_id=p.id) AS n_codes
                           FROM projects p ORDER BY created_at DESC""")

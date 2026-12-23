@@ -8,7 +8,10 @@
       const url = "/api/projects/" + pid + "/share";
       const count = (n, one, many) => n + " " + (n === 1 ? one : many);
       return {
-        s: null, busy: false, name: "", allowed: false, audio: false, username: "", note: "",
+        s: null, busy: false, name: "", allowed: false, audio: false, username: "", note: "", method: "github", path: "",
+        methods: [{ key: "github", name: "GitHub", about: "A private repository. Colleagues need a GitHub account." },
+                  { key: "folder", name: "Shared folder", about: "A folder you already share, on OneDrive, Box, Dropbox or a network drive." },
+                  { key: "file", name: "Files", about: "You save a file and send it; colleagues send one back." }],
         clashes: null, picks: {}, edits: {}, waiting: "",
 
         async load() {
@@ -16,6 +19,16 @@
           catch (e) { toast(e.message); return; }
           if (!this.s.shared) this.name = this.s.suggested;
         },
+        get consent() {
+          return { github: "This study’s data may be stored on GitHub", folder: "This study’s data may be stored in that folder",
+                   file: "This study’s data may be sent as a file" }[this.method];
+        },
+        get canStart() {
+          const ready = { github: !!this.name && this.s.tools && !!this.s.tools.login, folder: !!this.path.trim(), file: true }[this.method];
+          return this.allowed && !!ready;
+        },
+        get startLabel() { return { github: "Create private repository", folder: "Share through this folder", file: "Start sharing" }[this.method]; },
+        short(folder) { return folder.split("/").pop(); },
         get pendingText() {
           const p = this.s && this.s.pending;
           if (!p) return "";
@@ -27,7 +40,7 @@
           if (p.notes) parts.push(count(p.notes, "note", "notes"));
           if (p.transcripts) parts.push(count(p.transcripts, "transcript", "transcripts"));
           if (p.recordings && this.s.audio) parts.push("audio of " + count(p.recordings, "recording", "recordings"));
-          const removal = p.recordings && !this.s.audio ? "Sending will remove the audio from GitHub." : "";
+          const removal = p.recordings && !this.s.audio && this.s.kind !== "file" ? "Sending will remove the shared audio." : "";
           if (parts.length) return [parts.join(", ") + " to send.", removal].join(" ").trim();
           return removal || "You have nothing new to send.";
         },
@@ -41,13 +54,15 @@
           finally { this.busy = false; }
         },
         async start() {
-          const d = await this.run("POST", "", { name: this.name.trim(), allowed: this.allowed, audio: this.audio });
-          if (d) { this.s = d; toast("Shared. Add the people who should work on it."); }
-          else this.load();
+          const d = await this.run("POST", "", { method: this.method, name: this.name.trim(), path: this.path, allowed: this.allowed, audio: this.audio });
+          if (!d) { this.load(); return; }
+          this.s = d;
+          toast({ github: "Shared. Add the people who should work on it.", folder: "Shared. Give your colleagues access to the folder.",
+                  file: "Ready. Save a file and send it to your colleague." }[d.kind]);
         },
         async setAudio(event) {
           const on = event.target.checked;
-          if (on && !confirm("Upload the audio of each recording to GitHub?\n\nVoices identify people. Colleagues keep what they download.")) {
+          if (on && !confirm("Share the audio of each recording?\n\nVoices identify people. Colleagues keep what they receive.")) {
             event.target.checked = false;
             return;
           }
@@ -56,7 +71,7 @@
         },
         async setJournal(event) {
           const on = event.target.checked;
-          if (on && !confirm("Share your reflexive journal and positionality statement?\n\nEveryone on this project can read what you send, and Git keeps it even if you turn this off later.")) {
+          if (on && !confirm("Share your reflexive journal and positionality statement?\n\nEveryone on this project can read what you send, and may keep it even if you turn this off later.")) {
             event.target.checked = false;
             return;
           }
@@ -68,7 +83,7 @@
           if (d) { this.s = d; this.username = ""; toast("Invitation sent."); }
         },
         async stop() {
-          if (!confirm("Stop sharing from this computer?\n\nThe repository on GitHub and the copies your colleagues have are not deleted.")) return;
+          if (!confirm("Stop sharing from this computer?\n\nWhat you have already sent, and your colleagues' copies, are not deleted.")) return;
           const d = await this.run("DELETE", "");
           if (d) this.s = d;
         },
@@ -94,6 +109,42 @@
         },
         get() { return this.sync("get"); },
         send() { return this.sync("send"); },
+        async saveFile() {
+          this.busy = true;
+          try {
+            const r = await fetch(url + "/file", { method: "POST" });
+            if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "The file could not be made.");
+            const named = /filename\*=UTF-8''([^;]+)/.exec(r.headers.get("content-disposition") || "");
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(await r.blob());
+            a.download = named ? decodeURIComponent(named[1]) : "study.transcriber";
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+            toast("Saved to your downloads.");
+            await this.load();
+          } catch (e) { toast(e.message); }
+          this.busy = false;
+        },
+        async takeIn(event) {
+          const file = event.target.files[0];
+          event.target.value = "";
+          if (!file) return;
+          this.busy = true;
+          try {
+            const r = await fetch(url + "/file/import", { method: "POST", body: file });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "The file could not be read.");
+            this.taken(d);
+          } catch (e) { toast(e.message); }
+          this.busy = false;
+        },
+        taken(d) {
+          this.s = d.status;
+          if (d.clashes) { this.ask(d.clashes, "file"); return; }
+          this.clashes = null;
+          const heard = d.audio_received ? " Audio of " + count(d.audio_received, "recording", "recordings") + " added." : "";
+          toast((d.received ? "Received " + count(d.received, "change", "changes") + "." : "Nothing new.") + heard);
+        },
         ask(clashes, action) {
           const picks = {}, edits = {};
           for (const c of clashes) {
@@ -110,6 +161,7 @@
             const pick = this.picks[c.path];
             choices[c.path] = pick === "edit" ? { side: "mine", fields: this.edits[c.path] } : { side: pick };
           }
+          if (this.waiting === "file") return this.run("POST", "/file/apply", { choices }).then((d) => d && this.taken(d));
           return this.sync(this.waiting, choices);
         },
       };
