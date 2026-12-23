@@ -83,7 +83,8 @@
           const c = this.code;
           const subs = this.codes.filter((o) => o.parent_id === c.id).length;
           const note = subs ? "\n\nIts " + subs + (subs === 1 ? " subcode moves" : " subcodes move") + " up a level." : "";
-          if (confirm('Delete the code "' + c.name + '"?' + note + "\n\nThis cannot be undone.")) this.send("DELETE", "/codes/" + c.id);
+          const used = c.uses ? "\n\n" + c.uses + (c.uses === 1 ? " coded passage loses" : " coded passages lose") + " this code." : "";
+          if (confirm('Delete the code "' + c.name + '"?' + used + note + "\n\nThis cannot be undone.")) this.send("DELETE", "/codes/" + c.id);
         },
 
         // ---- dragging: above or below a code reorders, onto it offers nesting or merging ----

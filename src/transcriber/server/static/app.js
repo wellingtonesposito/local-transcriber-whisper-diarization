@@ -83,13 +83,15 @@
         try { await api("PUT", "/api/media/" + id + "/reviewed", { reviewed: value }); refreshFiles(); }
         catch (e) { toast(e.message); }
       },
-      async removeMedia(id, name, done) {
-        const msg = done ? 'Remove "' + name + '" and its transcript? This cannot be undone.' : 'Remove "' + name + '"?';
+      async removeMedia(id, name, done, coded) {
+        const codes = coded ? " and its " + coded + (coded === 1 ? " coded passage" : " coded passages") : "";
+        const msg = done || coded ? 'Remove "' + name + '", its transcript' + codes + '? This cannot be undone.' : 'Remove "' + name + '"?';
         if (!confirm(msg)) return;
         try { await api("DELETE", "/api/media/" + id); refreshFiles(); refreshNav(); } catch (e) { toast(e.message); }
       },
-      async deleteTranscript(id, name) {
-        if (!confirm('Delete the transcript of "' + name + '"?\n\nYour corrections to it are deleted too. The recording and the saved text copies are kept. This cannot be undone.')) return;
+      async deleteTranscript(id, name, coded) {
+        const codes = coded ? "\n\nIt has " + coded + (coded === 1 ? " coded passage. Its quote is" : " coded passages. Their quotes are") + " kept in a list, but the codes are no longer on the text." : "";
+        if (!confirm('Delete the transcript of "' + name + '"?\n\nYour corrections to it are deleted too. The recording and the saved text copies are kept. This cannot be undone.' + codes)) return;
         try {
           await api("DELETE", "/api/media/" + id + "/transcript");
           toast("Transcript deleted. You can transcribe the recording again.");

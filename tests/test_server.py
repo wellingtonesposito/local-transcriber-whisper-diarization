@@ -359,12 +359,12 @@ def test_duration_filters():
 def test_review_rows_carry_word_timings_for_highlighting(client, video):
     pid, mid = transcribed(client, video)
     rows = client.get(f"/api/media/{mid}/transcript").json()["rows"]
-    assert rows[0]["words"] == [["Hello", 0.0, 0.5], ["there.", 0.5, 1.0]]
+    assert rows[0]["words"] == [["Hello", 0.0, 0.5, 0], ["there.", 0.5, 1.0, 1]]  # the last number is the word's id
     # after an edit there is still one timed word per word of text
     client.put(f"/api/media/{mid}/segments/1", json={"text": "Um, Hi, friend."})
     rows = client.get(f"/api/media/{mid}/transcript").json()["rows"]
     assert [w[0] for w in rows[1]["words"]] == ["Um,", "Hi,", "friend."]
-    assert rows[1]["words"][0][1:] == [1.4, 1.5]  # the unchanged word keeps its exact time
+    assert rows[1]["words"][0][1:3] == [1.4, 1.5]  # the unchanged word keeps its exact time
 
 
 def test_export_options_merge_turns_parsing():
@@ -750,3 +750,58 @@ def test_new_tables_are_backed_up_before_they_are_added(tmp_path):
     assert len(copies) == 1
     tables = {r[0] for r in sqlite3.connect(copies[0]).execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert "media" in tables and "codes" not in tables
+
+
+def test_coding_follows_words_through_edits_and_undo(client, video):
+    pid, mid = transcribed(client, video)
+    code = client.post(f"/api/projects/{pid}/codes", json={"name": "Greeting"}).json()["result"]
+    other = client.post(f"/api/projects/{pid}/codes", json={"name": "Other"}).json()["result"]
+    url = f"/api/media/{mid}"
+    pick = {"code_id": code, "start_id": 0, "start_word": 1, "end_id": 1, "end_word": 0}  # "there." to "Um,"
+    d = client.post(f"{url}/codings", json=pick).json()
+    cid, coding = d["result"], d["codings"][0]
+    assert coding["quote"] == "there. Um," and coding["start"] == 0.5 and coding["by"] and d["can_undo"]
+    assert client.post(f"{url}/codings", json=pick).json()["result"] == cid  # the same thing twice is one coding
+    assert client.post(f"{url}/codings", json={**pick, "code_id": "nope"}).status_code == 400
+    assert client.post(f"{url}/codings", json={"code_id": code, "start_id": 99}).status_code == 400
+
+    # a correction, a split between speakers and a replacement all keep the code on the words
+    client.put(f"{url}/segments/0", json={"text": "Hello friend there."})
+    assert client.get(f"{url}/coding").json()["codings"][0]["quote"] == "there. Um,"
+    client.post(f"{url}/assign", json={"start_id": 1, "start_word": 0, "end_id": 1, "end_word": 0, "speaker": "new"})
+    client.post(f"{url}/replace", json={"find": "there", "replace": "everyone"})
+    assert client.get(f"{url}/coding").json()["codings"][0]["quote"] == "everyone. Um,"
+
+    memo = client.patch(f"{url}/codings/{cid}", json={"memo": "warm opening"}).json()["codings"][0]["memo"]
+    assert memo == "warm opening"
+    assert client.get(f"/api/projects/{pid}/codebook").json()["codes"][0]["uses"] == 1
+
+    d = client.delete(f"{url}/codings/{cid}").json()
+    assert d["codings"] == [] and d["unplaced"] == []
+    client.post(f"{url}/undo")  # removing a code can be undone
+    back = client.get(f"{url}/coding").json()["codings"]
+    assert [(c["quote"], c["memo"]) for c in back] == [("everyone. Um,", "warm opening")]
+
+    # merging codes moves the passage; deleting the code takes it away
+    client.post(f"/api/projects/{pid}/codes/{code}/merge", json={"into": other})
+    assert client.get(f"{url}/coding").json()["codings"][0]["code_id"] == other
+    client.delete(f"/api/projects/{pid}/codes/{other}")
+    assert client.get(f"{url}/coding").json()["codings"] == []
+
+
+def test_deleting_a_transcript_keeps_its_coded_passages_as_unplaced(client, video):
+    pid, mid = transcribed(client, video)
+    code = client.post(f"/api/projects/{pid}/codes", json={"name": "Greeting"}).json()["result"]
+    url = f"/api/media/{mid}"
+    cid = client.post(f"{url}/codings", json={"code_id": code, "start_id": 0, "start_word": 0, "end_id": 0,
+                                             "end_word": 1}).json()["result"]
+    assert "Greeting" not in client.get(f"/projects/{pid}/transcripts").text
+    assert f"'{mid}', " in client.get(f"/projects/{pid}/transcripts").text
+    assert ", 1)" in client.get(f"/projects/{pid}/transcripts").text  # the confirmation knows there is one
+
+    client.delete(f"{url}/transcript")
+    client.post(f"/api/projects/{pid}/transcribe", json={})
+    wait_for(client, pid, mid, "done")
+    d = client.get(f"{url}/coding").json()
+    assert d["codings"] == [] and [(u["id"], u["quote"]) for u in d["unplaced"]] == [(cid, "Hello there.")]
+    assert client.delete(f"{url}/codings/{cid}").json()["unplaced"] == []  # dismissed

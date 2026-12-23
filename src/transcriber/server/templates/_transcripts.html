@@ -32,7 +32,7 @@
       {% call more_menu(m.filename) %}
         <button type="button" x-on:click="$store.app.setReviewed('{{ m.id }}', {{ 'false' if m.state == 'reviewed' else 'true' }})">{{ 'Mark to review' if m.state == 'reviewed' else 'Mark reviewed' }}</button>
         <button type="button" x-on:click="$store.rename.open('{{ m.id }}', {{ m.filename | tojson | forceescape }})">Rename</button>
-        <button type="button" class="danger" x-on:click="$store.app.deleteTranscript('{{ m.id }}', {{ m.filename | tojson | forceescape }})">Delete transcript</button>
+        <button type="button" class="danger" x-on:click="$store.app.deleteTranscript('{{ m.id }}', {{ m.filename | tojson | forceescape }}, {{ coded_counts.get(m.id, 0) }})">Delete transcript</button>
       {% endcall %}
     </div>
   </div>

@@ -39,10 +39,10 @@
       {% call more_menu(m.filename) %}
         <button type="button" x-on:click="$store.rename.open('{{ m.id }}', {{ m.filename | tojson | forceescape }})">Rename</button>
         {% if copy_counts.get(m.id) %}<a href="/media/{{ m.id }}/text">Saved text copies ({{ copy_counts[m.id] }})</a>{% endif %}
-        {% if m.status == 'done' %}<button type="button" class="danger" x-on:click="$store.app.deleteTranscript('{{ m.id }}', {{ m.filename | tojson | forceescape }})">Delete transcript only</button>{% endif %}
+        {% if m.status == 'done' %}<button type="button" class="danger" x-on:click="$store.app.deleteTranscript('{{ m.id }}', {{ m.filename | tojson | forceescape }}, {{ coded_counts.get(m.id, 0) }})">Delete transcript only</button>{% endif %}
       {% endcall %}
       {% if m.status not in ('running',) %}
-        <button class="btn sm ghost icon" aria-label="Remove {{ m.filename }}" title="Remove file" x-on:click="$store.app.removeMedia('{{ m.id }}', {{ m.filename | tojson | forceescape }}, {{ 'true' if m.status == 'done' else 'false' }})"><svg class="i" style="width:16px;height:16px"><use href="#i-trash"/></svg></button>
+        <button class="btn sm ghost icon" aria-label="Remove {{ m.filename }}" title="Remove file" x-on:click="$store.app.removeMedia('{{ m.id }}', {{ m.filename | tojson | forceescape }}, {{ 'true' if m.status == 'done' else 'false' }}, {{ coded_counts.get(m.id, 0) }})"><svg class="i" style="width:16px;height:16px"><use href="#i-trash"/></svg></button>
       {% endif %}
     </div>
     {% if m.status == 'failed' %}

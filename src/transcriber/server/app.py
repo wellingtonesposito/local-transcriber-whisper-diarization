@@ -17,7 +17,7 @@ from fastapi.templating import Jinja2Templates
 from .. import __version__, config
 from ..core import audio, device
 from ..exporters import get_exporters
-from . import routes_codes, routes_library, routes_review
+from . import routes_codes, routes_coding, routes_library, routes_review
 from .db import DB, new_id
 from .events import EventBus
 from .helpers import (LANGUAGES, MEDIA_EXTS, MODEL_SIZES, VIDEO_EXTS, clean_settings, export_options, fmt_duration,
@@ -99,6 +99,7 @@ def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
         done_ids = [m["id"] for m in media if m["status"] == "done"]
         return {"project": p, "media": media, "settings": settings, "pending": pending, "video_exts": VIDEO_EXTS,
                 "done_ids": done_ids, "copy_counts": db().export_counts(p["id"]),
+                "coded_counts": db().coding_counts(p["id"], by="media_id"),
                 "model_sizes": MODEL_SIZES, "languages": LANGUAGES, "exporters": get_exporters().values(),
                 "has_token": config.has_hf_token(), "extensions": sorted(MEDIA_EXTS)}
 
@@ -287,4 +288,5 @@ def create_app(runner=None, data_path: Path | None = None) -> FastAPI:
     routes_review.register(web)
     routes_library.register(web)
     routes_codes.register(web)
+    routes_coding.register(web)
     return app

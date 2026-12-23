@@ -35,7 +35,7 @@ def register(web: Web) -> None:
         rev = Revision.from_transcript(original) if version == "original" else documents.load_revision(m)
         rows = [{"id": x.id, "start": x.start, "end": x.end, "speaker": x.speaker, "text": x.text,
                  "edited": x.edited, "added": x.added, "deleted": x.deleted,
-                 "words": [[w.w.strip(), round(w.start, 2), round(w.end, 2)] for w in x.words]}
+                 "words": [[w.w.strip(), round(w.start, 2), round(w.end, 2), w.id] for w in x.words]}
                 for x in rev.excerpts]
         return {"media": {"id": m["id"], "filename": m["filename"], "duration": m["duration"],
                           "language": original.language, "engine": original.engine, "model": original.model},
@@ -57,6 +57,7 @@ def register(web: Web) -> None:
             raise HTTPException(400, "That change is not valid.")
         if rev.to_dict() != before:
             documents.save_revision(m, rev)
+            web.db.refresh_codings(mid, rev.coding_spans())  # codes follow the words that moved or changed
         return {**document(m), "result": result}
 
     @app.get("/api/media/{mid}/transcript")
@@ -117,6 +118,7 @@ def register(web: Web) -> None:
         m = web.get_media_or_404(mid)
         if not documents.undo(m):
             raise HTTPException(409, "Nothing to undo")
+        web.db.refresh_codings(mid, documents.load_revision(m).coding_spans())
         return document(m)
 
     @app.put("/api/media/{mid}/bookmark")
@@ -167,7 +169,8 @@ def register(web: Web) -> None:
         stats = {"total": len(items), "reviewed": sum(i["state"] == "reviewed" for i in items)}
         stats["to_review"] = stats["total"] - stats["reviewed"]
         return {"project": p, "items": items, "tstats": stats, "exporters": get_exporters().values(),
-                "done_ids": [i["id"] for i in items], "nav_sub": "transcripts"}
+                "done_ids": [i["id"] for i in items], "nav_sub": "transcripts",
+                "coded_counts": web.db.coding_counts(p["id"], by="media_id")}
 
     @app.get("/projects/{pid}/transcripts", response_class=HTMLResponse)
     def transcripts_page(request: Request, pid: str):

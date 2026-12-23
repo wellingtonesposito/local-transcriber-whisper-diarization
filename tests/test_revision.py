@@ -165,3 +165,27 @@ def test_older_copies_are_numbered_and_originals_stay_as_they_were(original):
     rev = Revision.from_dict(old)
     ids = [w.id for x in rev.excerpts for w in x.words]
     assert ids == list(range(len(ids))) and rev.next_word_id == len(ids)
+
+
+def test_codes_move_with_their_words(rev):
+    first, second = rev.excerpts[0], rev.excerpts[1]
+    rev.mark("c1", rev.span(second.id, 1, first.id, 3))  # "you" to "am", selected backwards
+    assert rev.coding_spans()["c1"]["quote"] == "are you I am"
+    rev.set_text(first.id, "Hello there how are really you")  # typed in the middle: still coded
+    assert rev.coding_spans()["c1"]["quote"] == "are really you I am"
+    rev.set_text(first.id, "Hello there how are all of you")  # replacements take the code along
+    assert rev.coding_spans()["c1"]["quote"].endswith("you I am")
+    rev.set_deleted(first.id, True)
+    assert rev.coding_spans()["c1"]["quote"] == "I am"
+    rev.set_deleted(first.id, False)
+    rev.unmark("c1")
+    assert rev.coding_spans() == {} and all("codes" not in w for x in rev.to_dict()["excerpts"] for w in x["words"])
+
+
+def test_a_word_typed_inside_a_coded_passage_joins_it(rev):
+    x = rev.excerpts[0]
+    rev.mark("c", rev.span(x.id, 0, x.id, 4))
+    rev.set_text(x.id, "Hello there how very are you")
+    assert rev.coding_spans()["c"]["quote"] == "Hello there how very are you"
+    rev.set_text(x.id, "Oh Hello there how very are you")  # typed before it: not part of it
+    assert rev.coding_spans()["c"]["quote"] == "Hello there how very are you"

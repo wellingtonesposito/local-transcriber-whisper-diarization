@@ -46,6 +46,7 @@
              x-on:keydown.alt.up.prevent="shift(c, -1)" x-on:keydown.alt.down.prevent="shift(c, 1)"
              x-on:keydown.alt.right.prevent="indent(c)" x-on:keydown.alt.left.prevent="outdent(c)">
           <span class="cdot" x-bind:style="'background:' + c.shown_color"></span><span class="t" x-text="c.name"></span>
+          <span class="n" x-show="c.uses" x-text="c.uses" title="Coded passages"></span>
         </div>
       </template>
       <p class="sr-only" id="drag-help">Drag a code onto another to nest or merge them, or between two to reorder. With the keyboard: Option and the arrow keys.</p>

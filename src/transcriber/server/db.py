@@ -47,6 +47,14 @@ CREATE TABLE IF NOT EXISTS code_set_members (
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, set_id TEXT NOT NULL, code_id TEXT NOT NULL,
     position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (project_id, set_id, code_id)
 );
+CREATE TABLE IF NOT EXISTS codings (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE, code_id TEXT NOT NULL,
+    memo TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL,
+    updated_by TEXT NOT NULL DEFAULT '', updated_at REAL NOT NULL,
+    words TEXT NOT NULL DEFAULT '[]', quote TEXT NOT NULL DEFAULT '', start_time REAL, end_time REAL,
+    speaker TEXT NOT NULL DEFAULT '', placed INTEGER NOT NULL DEFAULT 1, lost INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT, media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
     status TEXT NOT NULL, settings TEXT NOT NULL, created_at REAL NOT NULL,
@@ -55,6 +63,8 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE INDEX IF NOT EXISTS idx_media_project ON media(project_id);
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 CREATE INDEX IF NOT EXISTS idx_exports_media ON exports(media_id);
+CREATE INDEX IF NOT EXISTS idx_codings_media ON codings(media_id);
+CREATE INDEX IF NOT EXISTS idx_codings_code ON codings(project_id, code_id);
 """
 
 
@@ -206,6 +216,52 @@ class DB:
                                     [(pid, s.id, s.name, s.created_by, s.created_at) for s in book.sets])
                 self._c.executemany("INSERT INTO code_set_members(project_id,set_id,code_id,position) VALUES (?,?,?,?)",
                                     [(pid, s.id, c, n) for s in book.sets for n, c in enumerate(s.code_ids)])
+
+    # codings (which code is on which words; the words themselves are marked in revision.json) ----
+    def list_codings(self, mid: str) -> list[dict]:
+        rows = self._q("SELECT * FROM codings WHERE media_id=? ORDER BY start_time, created_at", (mid,))
+        return [{**r, "words": json.loads(r["words"])} for r in rows]
+
+    def add_coding(self, cid: str, pid: str, mid: str, code_id: str, by: str) -> None:
+        now = time.time()
+        self._x("INSERT INTO codings(id,project_id,media_id,code_id,created_by,created_at,updated_by,updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?)", (cid, pid, mid, code_id, by, now, by, now))
+
+    def update_coding(self, cid: str, **fields: Any) -> None:
+        cols = ", ".join(f"{k}=?" for k in fields)
+        self._x(f"UPDATE codings SET {cols} WHERE id=?", (*fields.values(), cid))
+
+    def refresh_codings(self, mid: str, spans: dict[str, dict]) -> None:
+        """Bring the stored quote, times and word ids up to date after the revised transcript changed."""
+        with self._lock:
+            for row in self.list_codings(mid):
+                s = spans.get(row["id"])
+                if s:
+                    self.update_coding(row["id"], words=json.dumps(s["words"]), quote=s["quote"], start_time=s["start"],
+                                       end_time=s["end"], speaker=s["speaker"], placed=1, lost=0)
+                elif row["placed"]:  # keep the last quote: Undo or "Restore" can bring the words back
+                    self.update_coding(row["id"], placed=0)
+
+    def lose_codings(self, mid: str) -> None:
+        """The transcript these were on is going away: keep them, with their quotes, as unplaced."""
+        self._x("UPDATE codings SET placed=0, lost=1 WHERE media_id=? AND placed=1", (mid,))
+
+    def coding_counts(self, pid: str, by: str = "code_id") -> dict[str, int]:
+        """Coded passages per code, or per file with by="media_id"."""
+        assert by in ("code_id", "media_id")
+        rows = self._q(f"SELECT {by} AS k, COUNT(*) AS n FROM codings WHERE project_id=? AND placed=1 GROUP BY {by}", (pid,))
+        return {r["k"]: r["n"] for r in rows}
+
+    def delete_codings_of(self, pid: str, code_id: str) -> None:
+        self._x("DELETE FROM codings WHERE project_id=? AND code_id=?", (pid, code_id))
+
+    def reassign_codings(self, pid: str, code_id: str, into: str) -> None:
+        with self._lock:
+            self._x("UPDATE codings SET code_id=? WHERE project_id=? AND code_id=?", (into, pid, code_id))
+            # the same code twice on the same words is one coding
+            self._x("DELETE FROM codings WHERE project_id=? AND code_id=? AND rowid NOT IN "
+                    "(SELECT MIN(rowid) FROM codings WHERE project_id=? AND code_id=? GROUP BY media_id, words, CASE WHEN placed = 1 THEN 0 ELSE rowid END)",
+                    (pid, into, pid, into))
 
     # sidebar shortcuts ------------------------------------------------------------------
     def _transcripts_where(self, condition: str, order: str, limit: int = -1) -> list[dict]:

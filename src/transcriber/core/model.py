@@ -18,13 +18,16 @@ class Word:
     end: float
     p: float | None = None
     id: int | None = None  # set in the revised copy only; codes attach to words through it
+    codes: list[str] = field(default_factory=list)  # ids of the codings this word is part of
 
 
-def _without_unset_ids(words: list[dict]) -> None:
-    """Keep files of words that were never numbered exactly as earlier versions of the app wrote them."""
+def strip_unset(words: list[dict]) -> None:
+    """Keep files of words that were never numbered or coded as earlier versions of the app wrote them."""
     for w in words:
         if w.get("id") is None:
             w.pop("id", None)
+        if not w.get("codes"):
+            w.pop("codes", None)
 
 
 @dataclass
@@ -56,7 +59,7 @@ class AsrResult:
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
-        _without_unset_ids(d["words"])
+        strip_unset(d["words"])
         return d
 
     @classmethod
@@ -78,7 +81,7 @@ class Transcript:
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         for s in d["segments"]:
-            _without_unset_ids(s["words"])
+            strip_unset(s["words"])
         return d
 
     @classmethod

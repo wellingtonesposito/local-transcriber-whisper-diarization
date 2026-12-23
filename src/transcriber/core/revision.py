@@ -17,7 +17,7 @@ from dataclasses import asdict, dataclass, field
 from difflib import SequenceMatcher
 from typing import Any
 
-from .model import Edits, Segment, Transcript, Word
+from .model import Edits, Segment, Transcript, Word, strip_unset
 
 REVISION_VERSION = 1
 MAX_NAME = 80
@@ -55,7 +55,10 @@ class Revision:
 
     # ---- storage -------------------------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        d = asdict(self)
+        for x in d["excerpts"]:
+            strip_unset(x["words"])
+        return d
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "Revision":
@@ -220,6 +223,57 @@ class Revision:
         self.number_words()
         return x
 
+    # ---- codes on words --------------------------------------------------------------------
+    def span(self, start_id: int, start_word: int, end_id: int, end_word: int) -> list[Word]:
+        """The words from (start_id, start_word) to (end_id, end_word), inclusive, leaving out removed excerpts."""
+        i, j = self.index(start_id), self.index(end_id)
+        if i > j or (i == j and start_word > end_word):
+            i, j, start_word, end_word = j, i, end_word, start_word
+        if not (0 <= start_word < len(self.excerpts[i].words) and 0 <= end_word < len(self.excerpts[j].words)):
+            raise RevisionError("That selection is out of date. Reload the page.")
+        out: list[Word] = []
+        for k in range(i, j + 1):
+            x = self.excerpts[k]
+            if not x.deleted:
+                out += x.words[start_word if k == i else 0:end_word + 1 if k == j else len(x.words)]
+        if not out:
+            raise RevisionError("Select some words to code.")
+        return out
+
+    def mark(self, coding_id: str, words: list[Word]) -> None:
+        for w in words:
+            if coding_id not in w.codes:
+                w.codes.append(coding_id)
+
+    def unmark(self, coding_id: str) -> None:
+        for x in self.excerpts:
+            for w in x.words:
+                if coding_id in w.codes:
+                    w.codes.remove(coding_id)
+
+    def coding_spans(self) -> dict[str, dict[str, Any]]:
+        """Where each coding is now: its word ids, the quoted text, its times and who was speaking."""
+        spans: dict[str, dict[str, Any]] = {}
+        position = 0
+        for x in self.excerpts:
+            if x.deleted:
+                continue
+            for w in x.words:
+                for coding_id in w.codes:
+                    s = spans.get(coding_id)
+                    if s is None:
+                        s = spans[coding_id] = {"words": [], "quote": "", "start": w.start, "end": w.end,
+                                                "speaker": x.speaker, "last": position - 1}
+                    gap = "" if not s["quote"] else " " if s["last"] == position - 1 else " … "
+                    s["quote"] += gap + w.w.strip()
+                    s["words"].append(w.id)
+                    s["end"] = max(s["end"], w.end)
+                    s["last"] = position
+                position += 1
+        for s in spans.values():
+            del s["last"]
+        return spans
+
     # ---- find and replace ------------------------------------------------------------------
     def replace(self, find: str, repl: str, match_case: bool = False, whole_word: bool = True,
                 only_id: int | None = None, occurrence: int | None = None) -> int:
@@ -284,7 +338,8 @@ def _spread(toks: list[str], start: float, end: float) -> list[Word]:
 def align_words(old: list[Word], text: str, start: float, end: float) -> list[Word]:
     """Word timings for `text`, keeping the exact times of words that did not change.
 
-    Ids carry over too: unchanged words keep theirs, and replacements take over those of the words they replace.
+    Ids and codes carry over too: unchanged words keep theirs, replacements take over the ids of the words they
+    replace and all their codes, and a word typed in the middle of a coded passage gets that code.
     """
     new = tokens(text)
     if not old:
@@ -293,15 +348,23 @@ def align_words(old: list[Word], text: str, start: float, end: float) -> list[Wo
     out: list[Word] = []
     for tag, i1, i2, j1, j2 in SequenceMatcher(None, old_toks, new, autojunk=False).get_opcodes():
         if tag == "equal":
-            out += [Word(new[j1 + k], old[i1 + k].start, old[i1 + k].end, old[i1 + k].p, old[i1 + k].id)
-                    for k in range(i2 - i1)]
+            out += [Word(new[j1 + k], old[i1 + k].start, old[i1 + k].end, old[i1 + k].p, old[i1 + k].id,
+                         list(old[i1 + k].codes)) for k in range(i2 - i1)]
         elif tag == "replace":
             replaced = _spread(new[j1:j2], old[i1].start, old[i2 - 1].end)
             for w, before in zip(replaced, old[i1:i2]):
                 w.id = before.id
+            codes = list(dict.fromkeys(c for w in old[i1:i2] for c in w.codes))
+            for w in replaced:
+                w.codes = list(codes)
             out += replaced
         elif tag == "insert":  # squeeze into the pause before the next word (or after the last one)
             left = old[i1 - 1].end if i1 else start
             right = old[i1].start if i1 < len(old) else max(end, left)
-            out += _spread(new[j1:j2], left, max(left, right))
+            inserted = _spread(new[j1:j2], left, max(left, right))
+            if 0 < i1 < len(old):
+                around = [c for c in old[i1 - 1].codes if c in old[i1].codes]
+                for w in inserted:
+                    w.codes = list(around)
+            out += inserted
     return out

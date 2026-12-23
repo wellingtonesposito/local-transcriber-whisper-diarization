@@ -34,8 +34,9 @@ def register(web: Web) -> None:
 
     def document(pid: str, book: Codebook | None = None) -> dict:
         book = book or web.db.load_codebook(pid)
-        codes = [{**asdict(c), "depth": depth, "path": list(book.path(c)), "shown_color": book.shown_color(c)}
-                 for c, depth in book.tree()]
+        uses = web.db.coding_counts(pid)
+        codes = [{**asdict(c), "depth": depth, "path": list(book.path(c)), "shown_color": book.shown_color(c),
+                  "uses": uses.get(c.id, 0)} for c, depth in book.tree()]
         others = [{"id": p["id"], "name": p["name"], "codes": p["n_codes"]}
                   for p in web.db.list_projects() if p["id"] != pid and p["n_codes"]]
         return {"codes": codes, "sets": [asdict(s) for s in book.sets], "palette": PALETTE, "others": others}
@@ -83,12 +84,17 @@ def register(web: Web) -> None:
 
     @app.delete("/api/projects/{pid}/codes/{cid}")
     def delete_code(pid: str, cid: str):
-        return change(pid, lambda book: book.delete(cid, config.get_user_name()))
+        change(pid, lambda book: book.delete(cid, config.get_user_name()))
+        web.db.delete_codings_of(pid, cid)
+        return document(pid)
 
     @app.post("/api/projects/{pid}/codes/{cid}/merge")
     async def merge_code(pid: str, cid: str, request: Request):
         body = await body_of(request)
-        return change(pid, lambda book: book.merge(cid, str(body.get("into") or ""), config.get_user_name()))
+        into = str(body.get("into") or "")
+        change(pid, lambda book: book.merge(cid, into, config.get_user_name()))
+        web.db.reassign_codings(pid, cid, into)
+        return document(pid)
 
     # ---- sets -------------------------------------------------------------------------------
     def code_ids(body: dict) -> list[str]:
